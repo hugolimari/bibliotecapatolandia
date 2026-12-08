@@ -1,6 +1,7 @@
 <script setup>
 import { nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { ArrowUpRight, BookOpen, MessageSquare, Send, X } from 'lucide-vue-next'
 import api, { extraerMensajeError } from '../services/api'
 import { formatearBs } from '../utils/format'
 
@@ -97,27 +98,28 @@ function irALibro(libroId) {
     <section
       v-if="abierto"
       aria-label="Asistente virtual de Biblioteca Patolandia"
-      class="flex h-[34rem] max-h-[82dvh] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+      class="flex h-[34rem] max-h-[82dvh] w-[min(24.5rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] shadow-sm"
     >
-      <header class="flex items-center justify-between bg-indigo-600 px-4 py-3 text-white">
-        <div>
-          <h2 class="text-sm font-bold">Asistente Patolandia</h2>
-          <p class="text-[11px] text-indigo-100">Inventario real y tarifas de sala</p>
+      <header class="flex items-center justify-between border-b border-[#143326] bg-[#1B4332] px-4 py-3 text-white">
+        <div class="flex items-center gap-2.5">
+          <BookOpen class="h-4 w-4 text-[#FEF3C7]" :stroke-width="1.75" aria-hidden="true" />
+          <div>
+            <h2 class="font-serif text-base font-medium leading-tight text-white">Asistente Patolandia</h2>
+            <p class="text-[11px] text-[#E7E2D8]">Conserje editorial · Catálogo y sala</p>
+          </div>
         </div>
         <button
           type="button"
-          class="rounded-lg p-1.5 text-indigo-100 transition hover:bg-indigo-500 hover:text-white"
+          class="rounded-md p-1.5 text-[#E7E2D8] transition hover:bg-[#143326] hover:text-white"
           aria-label="Cerrar asistente"
           @click="abierto = false"
         >
-          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
+          <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
         </button>
       </header>
 
-      <div class="border-b border-slate-100 bg-slate-50 px-3 py-2">
-        <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+      <div class="border-b border-[#E7E2D8] bg-[#FAF8F5] px-3 py-2.5">
+        <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
           Consultas rápidas
         </p>
         <div class="flex flex-wrap gap-1.5">
@@ -126,7 +128,7 @@ function irALibro(libroId) {
             :key="consulta"
             type="button"
             :disabled="enviando"
-            class="rounded-full border border-indigo-200 bg-white px-2.5 py-1 text-xs font-medium text-indigo-700 transition hover:bg-indigo-50 disabled:opacity-50"
+            class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#1C1917] transition hover:border-[#1B4332]/40 hover:bg-[#F5F2EB] disabled:opacity-50"
             @click="enviarMensaje(consulta)"
           >
             {{ consulta }}
@@ -134,7 +136,7 @@ function irALibro(libroId) {
         </div>
       </div>
 
-      <div ref="contenedorMensajes" class="flex-1 space-y-3 overflow-y-auto bg-slate-50/50 p-3">
+      <div ref="contenedorMensajes" class="flex-1 space-y-3 overflow-y-auto bg-[#FAF8F5] p-3.5">
         <div
           v-for="msg in mensajes"
           :key="msg.id"
@@ -142,13 +144,13 @@ function irALibro(libroId) {
           :class="msg.emisor === 'usuario' ? 'items-end' : 'items-start'"
         >
           <div
-            class="max-w-[90%] whitespace-pre-line rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-sm sm:text-sm"
+            class="max-w-[90%] whitespace-pre-line rounded-lg px-3.5 py-2.5 text-xs leading-relaxed sm:text-sm"
             :class="[
               msg.emisor === 'usuario'
-                ? 'rounded-br-sm bg-indigo-600 text-white'
+                ? 'bg-[#1B4332] text-white'
                 : msg.error
-                  ? 'rounded-bl-sm border border-rose-200 bg-rose-50 text-rose-800'
-                  : 'rounded-bl-sm border border-slate-200 bg-white text-slate-800',
+                  ? 'border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
+                  : 'border border-[#E7E2D8] bg-[#FFFFFF] text-[#1C1917]',
             ]"
           >
             {{ msg.texto }}
@@ -156,35 +158,40 @@ function irALibro(libroId) {
 
           <div
             v-if="msg.libros_recomendados && msg.libros_recomendados.length > 0"
-            class="mt-2 w-full space-y-1.5"
+            class="mt-2.5 w-full space-y-1.5"
           >
-            <p class="text-[11px] font-semibold text-slate-500">Libros recomendados:</p>
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+              Libros recomendados
+            </p>
             <button
               v-for="libro in msg.libros_recomendados"
               :key="libro.id"
               type="button"
-              class="block w-full rounded-xl border border-slate-200 bg-white p-2.5 text-left shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50/30"
+              class="group block w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] p-2.5 text-left transition hover:border-[#1B4332] hover:bg-[#F5F2EB]"
               @click="irALibro(libro.id)"
             >
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
-                  <p class="truncate text-xs font-bold text-slate-900">{{ libro.titulo }}</p>
-                  <p class="truncate text-[11px] text-slate-600">{{ libro.autor }}</p>
+                  <p class="truncate font-serif text-sm font-semibold text-[#1C1917] group-hover:text-[#1B4332]">
+                    {{ libro.titulo }}
+                  </p>
+                  <p class="truncate text-xs text-[#57534E]">{{ libro.autor }}</p>
                 </div>
-                <span class="shrink-0 rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700">
+                <span class="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#E7E2D8] bg-[#FAF8F5] px-2 py-0.5 text-xs font-semibold text-[#1B4332] tabular-nums">
                   {{ formatearBs(libro.precio_venta) }}
+                  <ArrowUpRight class="h-3.5 w-3.5 text-[#57534E] group-hover:text-[#1B4332]" :stroke-width="1.75" aria-hidden="true" />
                 </span>
               </div>
               <div class="mt-2 flex flex-wrap gap-1.5 text-[11px]">
                 <span
-                  class="rounded-full px-2 py-0.5 font-medium"
-                  :class="libro.stock_venta > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'"
+                  class="rounded-md border px-2 py-0.5 font-medium tabular-nums"
+                  :class="libro.stock_venta > 0 ? 'border-[#BBDEC8] bg-[#EEF6F1] text-[#166534]' : 'border-[#E7E2D8] bg-[#F5F2EB] text-[#57534E]'"
                 >
                   Venta: {{ libro.stock_venta }}
                 </span>
                 <span
-                  class="rounded-full px-2 py-0.5 font-medium"
-                  :class="libro.stock_sala > 0 ? 'bg-sky-50 text-sky-700' : 'bg-slate-100 text-slate-500'"
+                  class="rounded-md border px-2 py-0.5 font-medium tabular-nums"
+                  :class="libro.stock_sala > 0 ? 'border-[#FDE68A] bg-[#FEF3C7] text-[#B45309]' : 'border-[#E7E2D8] bg-[#F5F2EB] text-[#57534E]'"
                 >
                   Sala: {{ libro.stock_sala }}
                 </span>
@@ -193,13 +200,13 @@ function irALibro(libroId) {
           </div>
         </div>
 
-        <div v-if="enviando" class="flex items-center gap-2 text-xs text-slate-500">
-          <span class="h-2 w-2 animate-bounce rounded-full bg-indigo-500"></span>
+        <div v-if="enviando" class="flex items-center gap-2 text-xs text-[#57534E]">
+          <span class="h-1.5 w-1.5 rounded-full bg-[#1B4332]"></span>
           <span>Consultando catálogo real...</span>
         </div>
       </div>
 
-      <form class="flex items-center gap-2 border-t border-slate-200 bg-white p-2.5" @submit.prevent="enviarMensaje()">
+      <form class="flex items-center gap-2 border-t border-[#E7E2D8] bg-[#FFFFFF] p-2.5" @submit.prevent="enviarMensaje()">
         <label for="chatbot-input" class="sr-only">Escribe tu consulta</label>
         <input
           id="chatbot-input"
@@ -207,28 +214,28 @@ function irALibro(libroId) {
           type="text"
           maxlength="1000"
           placeholder="Pregunta por un libro o tarifa..."
-          class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          class="flex-1 rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] placeholder:text-[#57534E]/70 focus:border-[#1B4332] focus:outline-none"
           @keydown="manejarKeydown"
         />
         <button
           type="submit"
           :disabled="enviando || !mensajeInput.trim()"
-          class="rounded-xl bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex items-center gap-1.5 rounded-md bg-[#1B4332] px-3 py-2 text-sm font-semibold text-white transition hover:bg-[#143326] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Enviar
+          <Send class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <span class="sr-only sm:not-sr-only">Enviar</span>
         </button>
       </form>
     </section>
 
     <button
       type="button"
-      class="flex items-center gap-2 rounded-full bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-lg transition hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+      class="flex items-center gap-2 rounded-md border border-[#143326] bg-[#1B4332] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#143326]"
       :aria-expanded="abierto"
       @click="abierto = !abierto"
     >
-      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-      </svg>
+      <X v-if="abierto" class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+      <MessageSquare v-else class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
       <span>{{ abierto ? 'Cerrar asistente' : 'Asistente IA' }}</span>
     </button>
   </div>

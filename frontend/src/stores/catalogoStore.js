@@ -55,12 +55,18 @@ export const useCatalogoStore = defineStore('catalogo', () => {
 
     try {
       const { data } = await api.get('/catalogo', { params })
-      libros.value = Array.isArray(data) ? data : []
+      if (!Array.isArray(data)) {
+        libros.value = []
+        error.value = 'La respuesta del catálogo no tiene el formato esperado.'
+        return []
+      }
+      libros.value = data
       if (!params.q && !params.categoria && !params.disponible_venta && !params.disponible_sala) {
         actualizarCategoriasDesdeLibros(libros.value)
       }
       return libros.value
     } catch (err) {
+      libros.value = []
       error.value = extraerMensajeError(err, 'No se pudo cargar el catálogo.')
       return []
     } finally {

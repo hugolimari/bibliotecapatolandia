@@ -1,6 +1,16 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import {
+  AlertCircle,
+  CalendarClock,
+  CheckCircle2,
+  Pencil,
+  Plus,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-vue-next'
 import api, { extraerMensajeError } from '../../services/api'
 import { etiquetaRol, formatearFecha, normalizarHoraHM } from '../../utils/format'
 
@@ -254,53 +264,59 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E2D8] pb-4">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900">Personal y Turnos</h1>
-        <p class="text-sm text-slate-600">
+        <h1 class="font-serif text-2xl font-semibold tracking-tight text-[#1C1917] sm:text-3xl">
+          Personal y Turnos
+        </h1>
+        <p class="mt-1 text-sm text-[#57534E]">
           Administración de cuentas por rol y programación de horarios laborales.
         </p>
       </div>
 
-      <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+      <div class="inline-flex rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-1">
         <button
           type="button"
-          class="rounded-lg px-4 py-1.5 text-sm font-semibold transition"
-          :class="tabActiva === 'usuarios' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'"
+          class="inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-sm font-semibold transition"
+          :class="tabActiva === 'usuarios' ? 'bg-[#1B4332] text-white' : 'text-[#57534E] hover:bg-[#F5F2EB] hover:text-[#1C1917]'"
           @click="cambiarTab('usuarios')"
         >
-          Usuarios
+          <Users class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <span>Usuarios</span>
         </button>
         <button
           type="button"
-          class="rounded-lg px-4 py-1.5 text-sm font-semibold transition"
-          :class="tabActiva === 'turnos' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'"
+          class="inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-sm font-semibold transition"
+          :class="tabActiva === 'turnos' ? 'bg-[#1B4332] text-white' : 'text-[#57534E] hover:bg-[#F5F2EB] hover:text-[#1C1917]'"
           @click="cambiarTab('turnos')"
         >
-          Turnos
+          <CalendarClock class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <span>Turnos</span>
         </button>
       </div>
     </div>
 
-    <div v-if="errorGeneral" role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-      {{ errorGeneral }}
+    <div v-if="errorGeneral" role="alert" class="flex items-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#991B1B]">
+      <AlertCircle class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+      <span>{{ errorGeneral }}</span>
     </div>
 
-    <div v-if="mensajeExito" role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-      {{ mensajeExito }}
+    <div v-if="mensajeExito" role="status" class="flex items-center gap-2 rounded-md border border-[#BBDEC8] bg-[#EEF6F1] px-4 py-3 text-sm text-[#166534]">
+      <CheckCircle2 class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+      <span>{{ mensajeExito }}</span>
     </div>
 
     <!-- TAB USUARIOS -->
     <section v-if="tabActiva === 'usuarios'" class="space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
         <div class="flex items-center gap-2">
-          <label for="filtro-rol-usuario" class="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <label for="filtro-rol-usuario" class="text-xs font-semibold uppercase tracking-wider text-[#57534E]">
             Filtrar por rol:
           </label>
           <select
             id="filtro-rol-usuario"
             v-model="filtroRol"
-            class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800"
+            class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-1.5 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
             @change="cargarUsuarios"
           >
             <option value="">Todos</option>
@@ -312,72 +328,79 @@ onMounted(async () => {
 
         <button
           type="button"
-          class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          class="inline-flex items-center gap-1.5 rounded-md bg-[#1B4332] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#143326]"
           @click="abrirModalUsuarioCrear"
         >
-          + Nuevo usuario
+          <Plus class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <span>Nuevo usuario</span>
         </button>
       </div>
 
-      <div class="rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF]">
         <div tabindex="0" role="region" aria-label="Listado de usuarios" class="overflow-x-auto">
-          <table class="min-w-full divide-y divide-slate-200 text-sm">
-            <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <table class="min-w-full divide-y divide-[#E7E2D8] text-sm">
+            <thead class="border-b border-[#E7E2D8] bg-[#FAF8F5] text-left text-xs font-semibold uppercase tracking-wider text-[#57534E]">
               <tr>
-                <th class="px-4 py-3">Nombre</th>
-                <th class="px-4 py-3">Correo</th>
-                <th class="px-4 py-3">Rol</th>
-                <th class="px-4 py-3">Cargo</th>
-                <th class="px-4 py-3">Estado</th>
-                <th class="px-4 py-3 text-right">Acciones</th>
+                <th scope="col" class="px-4 py-2.5">Nombre</th>
+                <th scope="col" class="px-4 py-2.5">Correo</th>
+                <th scope="col" class="px-4 py-2.5">Rol</th>
+                <th scope="col" class="px-4 py-2.5">Cargo</th>
+                <th scope="col" class="px-4 py-2.5">Estado</th>
+                <th scope="col" class="px-4 py-2.5 text-right">Acciones</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100 bg-white">
+            <tbody class="divide-y divide-[#E7E2D8] bg-[#FFFFFF]">
               <tr v-if="cargandoUsuarios">
-                <td colspan="6" class="px-4 py-6 text-center text-slate-500">Cargando usuarios...</td>
+                <td colspan="6" class="px-4 py-6 text-center text-[#57534E]">Cargando usuarios...</td>
               </tr>
               <tr v-else-if="usuarios.length === 0">
-                <td colspan="6" class="px-4 py-6 text-center text-slate-500">No hay usuarios encontrados.</td>
+                <td colspan="6" class="px-4 py-6 text-center text-[#57534E]">No hay usuarios encontrados.</td>
               </tr>
-              <tr v-for="u in usuarios" :key="u.id" class="hover:bg-slate-50/70">
-                <td class="whitespace-nowrap px-4 py-3 font-semibold text-slate-900">{{ u.nombre }}</td>
-                <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-600">{{ u.email }}</td>
-                <td class="whitespace-nowrap px-4 py-3">
+              <tr v-for="u in usuarios" :key="u.id" class="transition-colors hover:bg-[#F5F2EB]">
+                <td class="whitespace-nowrap px-4 py-2.5 font-semibold text-[#1C1917]">{{ u.nombre }}</td>
+                <td class="whitespace-nowrap px-4 py-2.5 text-xs text-[#57534E]">{{ u.email }}</td>
+                <td class="whitespace-nowrap px-4 py-2.5">
                   <span
-                    class="rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                    class="rounded-md border px-2 py-0.5 text-xs font-semibold"
                     :class="{
-                      'bg-indigo-100 text-indigo-800': u.rol === 'gerente',
-                      'bg-emerald-100 text-emerald-800': u.rol === 'cajero',
-                      'bg-slate-100 text-slate-700': u.rol === 'invitado',
+                      'border-[#BBDEC8] bg-[#EEF6F1] text-[#1B4332]': u.rol === 'gerente',
+                      'border-[#FDE68A] bg-[#FEF3C7] text-[#B45309]': u.rol === 'cajero',
+                      'border-[#E7E2D8] bg-[#FAF8F5] text-[#57534E]': u.rol === 'invitado',
                     }"
                   >
                     {{ etiquetaRol(u.rol) }}
                   </span>
                 </td>
-                <td class="px-4 py-3 text-xs text-slate-600">{{ u.cargo || '—' }}</td>
-                <td class="whitespace-nowrap px-4 py-3">
+                <td class="px-4 py-2.5 text-xs text-[#57534E]">{{ u.cargo || '—' }}</td>
+                <td class="whitespace-nowrap px-4 py-2.5">
                   <span
-                    class="rounded-full px-2 py-0.5 text-xs font-semibold"
-                    :class="u.activo ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'"
+                    class="rounded-md border px-2 py-0.5 text-xs font-semibold"
+                    :class="
+                      u.activo
+                        ? 'border-[#BBDEC8] bg-[#EEF6F1] text-[#166534]'
+                        : 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
+                    "
                   >
                     {{ u.activo ? 'Activo' : 'Inactivo' }}
                   </span>
                 </td>
-                <td class="whitespace-nowrap px-4 py-3 text-right">
+                <td class="whitespace-nowrap px-4 py-2.5 text-right">
                   <div class="inline-flex gap-1.5">
                     <button
                       type="button"
-                      class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      class="inline-flex items-center gap-1 rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#1C1917] hover:bg-[#F5F2EB]"
                       @click="abrirModalUsuarioEditar(u)"
                     >
-                      Editar
+                      <Pencil class="h-3.5 w-3.5 text-[#57534E]" :stroke-width="1.75" aria-hidden="true" />
+                      <span>Editar</span>
                     </button>
                     <button
                       type="button"
-                      class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                      class="inline-flex items-center gap-1 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-xs font-medium text-[#991B1B] hover:bg-[#FEE2E2]"
                       @click="eliminarUsuario(u)"
                     >
-                      Eliminar
+                      <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+                      <span>Eliminar</span>
                     </button>
                   </div>
                 </td>
@@ -390,16 +413,16 @@ onMounted(async () => {
 
     <!-- TAB TURNOS -->
     <section v-else class="space-y-4">
-      <div class="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div class="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
         <div class="flex flex-wrap items-end gap-3">
           <div>
-            <label for="filtro-turno-emp" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <label for="filtro-turno-emp" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
               Empleado
             </label>
             <select
               id="filtro-turno-emp"
               v-model="filtrosTurno.empleado_id"
-              class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800"
+              class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-1.5 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
               @change="cargarTurnos"
             >
               <option value="">Todos</option>
@@ -410,21 +433,21 @@ onMounted(async () => {
           </div>
 
           <div>
-            <label for="filtro-turno-fecha" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <label for="filtro-turno-fecha" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
               Fecha
             </label>
             <input
               id="filtro-turno-fecha"
               v-model="filtrosTurno.fecha"
               type="date"
-              class="rounded-xl border border-slate-300 px-3 py-1.5 text-sm text-slate-800"
+              class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-1.5 text-sm text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
               @change="cargarTurnos"
             />
           </div>
 
           <button
             type="button"
-            class="rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
+            class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-1.5 text-sm font-medium text-[#57534E] hover:bg-[#F5F2EB] hover:text-[#1C1917]"
             @click="
               filtrosTurno.empleado_id = '';
               filtrosTurno.fecha = '';
@@ -437,59 +460,62 @@ onMounted(async () => {
 
         <button
           type="button"
-          class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          class="inline-flex items-center gap-1.5 rounded-md bg-[#1B4332] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#143326]"
           @click="abrirModalTurnoCrear"
         >
-          + Asignar turno
+          <Plus class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <span>Asignar turno</span>
         </button>
       </div>
 
-      <div class="rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF]">
         <div tabindex="0" role="region" aria-label="Listado de turnos" class="overflow-x-auto">
-          <table class="min-w-full divide-y divide-slate-200 text-sm">
-            <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <table class="min-w-full divide-y divide-[#E7E2D8] text-sm">
+            <thead class="border-b border-[#E7E2D8] bg-[#FAF8F5] text-left text-xs font-semibold uppercase tracking-wider text-[#57534E]">
               <tr>
-                <th class="px-4 py-3">Fecha</th>
-                <th class="px-4 py-3">Empleado</th>
-                <th class="px-4 py-3">Horario</th>
-                <th class="px-4 py-3">Observaciones</th>
-                <th class="px-4 py-3 text-right">Acciones</th>
+                <th scope="col" class="px-4 py-2.5">Fecha</th>
+                <th scope="col" class="px-4 py-2.5">Empleado</th>
+                <th scope="col" class="px-4 py-2.5">Horario</th>
+                <th scope="col" class="px-4 py-2.5">Observaciones</th>
+                <th scope="col" class="px-4 py-2.5 text-right">Acciones</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100 bg-white">
+            <tbody class="divide-y divide-[#E7E2D8] bg-[#FFFFFF]">
               <tr v-if="cargandoTurnos">
-                <td colspan="5" class="px-4 py-6 text-center text-slate-500">Cargando turnos...</td>
+                <td colspan="5" class="px-4 py-6 text-center text-[#57534E]">Cargando turnos...</td>
               </tr>
               <tr v-else-if="turnos.length === 0">
-                <td colspan="5" class="px-4 py-6 text-center text-slate-500">No hay turnos registrados.</td>
+                <td colspan="5" class="px-4 py-6 text-center text-[#57534E]">No hay turnos registrados.</td>
               </tr>
-              <tr v-for="t in turnos" :key="t.id" class="hover:bg-slate-50/70">
-                <td class="whitespace-nowrap px-4 py-3 font-semibold text-slate-900">
+              <tr v-for="t in turnos" :key="t.id" class="transition-colors hover:bg-[#F5F2EB]">
+                <td class="whitespace-nowrap px-4 py-2.5 font-semibold text-[#1C1917] tabular-nums">
                   {{ formatearFecha(t.fecha) }}
                 </td>
-                <td class="px-4 py-3">
-                  <p class="font-medium text-slate-900">{{ t.empleado?.nombre || `Empleado #${t.empleado_id}` }}</p>
-                  <p class="text-xs text-slate-500">{{ t.empleado?.cargo || etiquetaRol(t.empleado?.rol) }}</p>
+                <td class="px-4 py-2.5">
+                  <p class="font-medium text-[#1C1917]">{{ t.empleado?.nombre || `Empleado #${t.empleado_id}` }}</p>
+                  <p class="text-xs text-[#57534E]">{{ t.empleado?.cargo || etiquetaRol(t.empleado?.rol) }}</p>
                 </td>
-                <td class="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-indigo-700">
+                <td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-semibold text-[#1B4332] tabular-nums">
                   {{ normalizarHoraHM(t.hora_inicio) }} – {{ normalizarHoraHM(t.hora_fin) }}
                 </td>
-                <td class="px-4 py-3 text-xs text-slate-600">{{ t.observaciones || '—' }}</td>
-                <td class="whitespace-nowrap px-4 py-3 text-right">
+                <td class="px-4 py-2.5 text-xs text-[#57534E]">{{ t.observaciones || '—' }}</td>
+                <td class="whitespace-nowrap px-4 py-2.5 text-right">
                   <div class="inline-flex gap-1.5">
                     <button
                       type="button"
-                      class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      class="inline-flex items-center gap-1 rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#1C1917] hover:bg-[#F5F2EB]"
                       @click="abrirModalTurnoEditar(t)"
                     >
-                      Editar
+                      <Pencil class="h-3.5 w-3.5 text-[#57534E]" :stroke-width="1.75" aria-hidden="true" />
+                      <span>Editar</span>
                     </button>
                     <button
                       type="button"
-                      class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                      class="inline-flex items-center gap-1 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-xs font-medium text-[#991B1B] hover:bg-[#FEE2E2]"
                       @click="eliminarTurno(t)"
                     >
-                      Eliminar
+                      <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+                      <span>Eliminar</span>
                     </button>
                   </div>
                 </td>
@@ -504,24 +530,29 @@ onMounted(async () => {
     <dialog
       ref="dialogUsuarioRef"
       aria-labelledby="dialog-usuario-titulo"
-      class="w-full max-w-lg rounded-2xl border border-slate-200 p-6 shadow-2xl"
+      class="w-full max-w-lg rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-6 text-[#1C1917]"
     >
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h1 id="dialog-usuario-titulo" class="text-lg font-bold text-slate-900">
+      <div class="flex items-center justify-between border-b border-[#E7E2D8] pb-3">
+        <h1 id="dialog-usuario-titulo" class="font-serif text-xl font-semibold text-[#1C1917]">
           {{ modoEditarUsuario ? 'Editar usuario' : 'Nuevo usuario' }}
         </h1>
-        <button type="button" class="rounded-lg p-1 text-slate-500 hover:bg-slate-100" @click="cerrarModalUsuario">
-          &times;
+        <button
+          type="button"
+          class="rounded-md p-1.5 text-[#57534E] hover:bg-[#F5F2EB] hover:text-[#1C1917]"
+          aria-label="Cerrar"
+          @click="cerrarModalUsuario"
+        >
+          <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
         </button>
       </div>
 
-      <div v-if="errorModalUsuario" role="alert" class="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+      <div v-if="errorModalUsuario" role="alert" class="mt-3 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]">
         {{ errorModalUsuario }}
       </div>
 
       <form class="mt-4 space-y-3.5" @submit.prevent="guardarUsuario">
         <div>
-          <label for="u-nombre" class="mb-1 block text-xs font-semibold text-slate-700">Nombre completo</label>
+          <label for="u-nombre" class="mb-1 block text-xs font-semibold text-[#1C1917]">Nombre completo</label>
           <input
             id="u-nombre"
             v-model="formUsuario.nombre"
@@ -529,24 +560,24 @@ onMounted(async () => {
             maxlength="120"
             required
             autofocus
-            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
           />
         </div>
 
         <div>
-          <label for="u-email" class="mb-1 block text-xs font-semibold text-slate-700">Correo electrónico</label>
+          <label for="u-email" class="mb-1 block text-xs font-semibold text-[#1C1917]">Correo electrónico</label>
           <input
             id="u-email"
             v-model="formUsuario.email"
             type="email"
             maxlength="150"
             required
-            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
           />
         </div>
 
         <div>
-          <label for="u-pass" class="mb-1 block text-xs font-semibold text-slate-700">
+          <label for="u-pass" class="mb-1 block text-xs font-semibold text-[#1C1917]">
             Contraseña {{ modoEditarUsuario ? '(dejar vacío para conservar actual)' : '(mínimo 8 caracteres)' }}
           </label>
           <input
@@ -555,17 +586,17 @@ onMounted(async () => {
             type="password"
             minlength="8"
             :required="!modoEditarUsuario"
-            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
           />
         </div>
 
         <div class="grid gap-3 sm:grid-cols-2">
           <div>
-            <label for="u-rol" class="mb-1 block text-xs font-semibold text-slate-700">Rol</label>
+            <label for="u-rol" class="mb-1 block text-xs font-semibold text-[#1C1917]">Rol</label>
             <select
               id="u-rol"
               v-model="formUsuario.rol"
-              class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
             >
               <option value="gerente">Gerente</option>
               <option value="cajero">Cajero</option>
@@ -573,27 +604,27 @@ onMounted(async () => {
             </select>
           </div>
           <div>
-            <label for="u-cargo" class="mb-1 block text-xs font-semibold text-slate-700">Cargo (opcional)</label>
+            <label for="u-cargo" class="mb-1 block text-xs font-semibold text-[#1C1917]">Cargo (opcional)</label>
             <input
               id="u-cargo"
               v-model="formUsuario.cargo"
               type="text"
               maxlength="80"
               placeholder="Ej. Cajero Vespertino"
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
             />
           </div>
         </div>
 
-        <label class="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-700">
-          <input v-model="formUsuario.activo" type="checkbox" class="h-4 w-4 rounded border-slate-300 text-indigo-600" />
+        <label class="inline-flex cursor-pointer items-center gap-2 text-sm text-[#1C1917]">
+          <input v-model="formUsuario.activo" type="checkbox" class="h-4 w-4 rounded border-[#E7E2D8] accent-[#1B4332]" />
           <span>Cuenta activa</span>
         </label>
 
-        <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
+        <div class="flex justify-end gap-2 border-t border-[#E7E2D8] pt-4">
           <button
             type="button"
-            class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700"
+            class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-4 py-2 text-sm font-medium text-[#1C1917] hover:bg-[#F5F2EB]"
             @click="cerrarModalUsuario"
           >
             Cancelar
@@ -601,7 +632,7 @@ onMounted(async () => {
           <button
             type="submit"
             :disabled="guardandoUsuario"
-            class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+            class="rounded-md bg-[#1B4332] px-4 py-2 text-sm font-semibold text-white hover:bg-[#143326] disabled:opacity-60"
           >
             {{ guardandoUsuario ? 'Guardando...' : 'Guardar usuario' }}
           </button>
@@ -613,30 +644,35 @@ onMounted(async () => {
     <dialog
       ref="dialogTurnoRef"
       aria-labelledby="dialog-turno-titulo"
-      class="w-full max-w-lg rounded-2xl border border-slate-200 p-6 shadow-2xl"
+      class="w-full max-w-lg rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-6 text-[#1C1917]"
     >
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h1 id="dialog-turno-titulo" class="text-lg font-bold text-slate-900">
+      <div class="flex items-center justify-between border-b border-[#E7E2D8] pb-3">
+        <h1 id="dialog-turno-titulo" class="font-serif text-xl font-semibold text-[#1C1917]">
           {{ modoEditarTurno ? 'Editar turno' : 'Asignar nuevo turno' }}
         </h1>
-        <button type="button" class="rounded-lg p-1 text-slate-500 hover:bg-slate-100" @click="cerrarModalTurno">
-          &times;
+        <button
+          type="button"
+          class="rounded-md p-1.5 text-[#57534E] hover:bg-[#F5F2EB] hover:text-[#1C1917]"
+          aria-label="Cerrar"
+          @click="cerrarModalTurno"
+        >
+          <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
         </button>
       </div>
 
-      <div v-if="errorModalTurno" role="alert" class="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+      <div v-if="errorModalTurno" role="alert" class="mt-3 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]">
         {{ errorModalTurno }}
       </div>
 
       <form class="mt-4 space-y-3.5" @submit.prevent="guardarTurno">
         <div>
-          <label for="t-emp" class="mb-1 block text-xs font-semibold text-slate-700">Empleado (Gerente o Cajero)</label>
+          <label for="t-emp" class="mb-1 block text-xs font-semibold text-[#1C1917]">Empleado (Gerente o Cajero)</label>
           <select
             id="t-emp"
             v-model="formTurno.empleado_id"
             required
             autofocus
-            class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+            class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
           >
             <option v-for="emp in empleadosOperativos" :key="emp.id" :value="emp.id">
               {{ emp.nombre }} ({{ etiquetaRol(emp.rol) }})
@@ -646,52 +682,52 @@ onMounted(async () => {
 
         <div class="grid gap-3 sm:grid-cols-3">
           <div>
-            <label for="t-fecha" class="mb-1 block text-xs font-semibold text-slate-700">Fecha</label>
+            <label for="t-fecha" class="mb-1 block text-xs font-semibold text-[#1C1917]">Fecha</label>
             <input
               id="t-fecha"
               v-model="formTurno.fecha"
               type="date"
               required
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
             />
           </div>
           <div>
-            <label for="t-inicio" class="mb-1 block text-xs font-semibold text-slate-700">Hora inicio</label>
+            <label for="t-inicio" class="mb-1 block text-xs font-semibold text-[#1C1917]">Hora inicio</label>
             <input
               id="t-inicio"
               v-model="formTurno.hora_inicio"
               type="time"
               required
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
             />
           </div>
           <div>
-            <label for="t-fin" class="mb-1 block text-xs font-semibold text-slate-700">Hora fin</label>
+            <label for="t-fin" class="mb-1 block text-xs font-semibold text-[#1C1917]">Hora fin</label>
             <input
               id="t-fin"
               v-model="formTurno.hora_fin"
               type="time"
               required
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
             />
           </div>
         </div>
 
         <div>
-          <label for="t-obs" class="mb-1 block text-xs font-semibold text-slate-700">Observaciones</label>
+          <label for="t-obs" class="mb-1 block text-xs font-semibold text-[#1C1917]">Observaciones</label>
           <textarea
             id="t-obs"
             v-model="formTurno.observaciones"
             rows="2"
             maxlength="1000"
-            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
           ></textarea>
         </div>
 
-        <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
+        <div class="flex justify-end gap-2 border-t border-[#E7E2D8] pt-4">
           <button
             type="button"
-            class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700"
+            class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-4 py-2 text-sm font-medium text-[#1C1917] hover:bg-[#F5F2EB]"
             @click="cerrarModalTurno"
           >
             Cancelar
@@ -699,7 +735,7 @@ onMounted(async () => {
           <button
             type="submit"
             :disabled="guardandoTurno"
-            class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+            class="rounded-md bg-[#1B4332] px-4 py-2 text-sm font-semibold text-white hover:bg-[#143326] disabled:opacity-60"
           >
             {{ guardandoTurno ? 'Guardando...' : 'Guardar turno' }}
           </button>

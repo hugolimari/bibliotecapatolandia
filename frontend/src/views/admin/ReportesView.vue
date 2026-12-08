@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { AlertCircle, AlertTriangle, BarChart3, BookOpen, Wallet } from 'lucide-vue-next'
 import api, { extraerMensajeError } from '../../services/api'
 import { etiquetaMetodoPago, formatearBs, formatearFechaHora } from '../../utils/format'
 
@@ -65,81 +66,86 @@ onMounted(() => {
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E2D8] pb-4">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900">Reportes Gerenciales</h1>
-        <p class="text-sm text-slate-600">
+        <h1 class="font-serif text-2xl font-semibold tracking-tight text-[#1C1917] sm:text-3xl">
+          Reportes Gerenciales
+        </h1>
+        <p class="mt-1 text-sm text-[#57534E]">
           Consolidado de ventas por rango de fechas, valorización de inventario y arqueo histórico de cajas.
         </p>
       </div>
 
-      <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+      <div class="inline-flex rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-1">
         <button
           type="button"
-          class="rounded-lg px-3.5 py-1.5 text-sm font-semibold transition"
-          :class="tabActiva === 'ventas' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'"
+          class="inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-sm font-semibold transition"
+          :class="tabActiva === 'ventas' ? 'bg-[#1B4332] text-white' : 'text-[#57534E] hover:bg-[#F5F2EB] hover:text-[#1C1917]'"
           @click="seleccionarTab('ventas')"
         >
-          Ventas
+          <BarChart3 class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <span>Ventas</span>
         </button>
         <button
           type="button"
-          class="rounded-lg px-3.5 py-1.5 text-sm font-semibold transition"
-          :class="tabActiva === 'inventario' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'"
+          class="inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-sm font-semibold transition"
+          :class="tabActiva === 'inventario' ? 'bg-[#1B4332] text-white' : 'text-[#57534E] hover:bg-[#F5F2EB] hover:text-[#1C1917]'"
           @click="seleccionarTab('inventario')"
         >
-          Inventario
+          <BookOpen class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <span>Inventario</span>
         </button>
         <button
           type="button"
-          class="rounded-lg px-3.5 py-1.5 text-sm font-semibold transition"
-          :class="tabActiva === 'caja' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'"
+          class="inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-sm font-semibold transition"
+          :class="tabActiva === 'caja' ? 'bg-[#1B4332] text-white' : 'text-[#57534E] hover:bg-[#F5F2EB] hover:text-[#1C1917]'"
           @click="seleccionarTab('caja')"
         >
-          Caja
+          <Wallet class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <span>Caja</span>
         </button>
       </div>
     </div>
 
     <!-- Barra de filtros -->
-    <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
       <form
         v-if="tabActiva !== 'inventario'"
         class="flex flex-wrap items-end gap-3"
         @submit.prevent="cargarReporteActual"
       >
         <div>
-          <label for="rep-desde" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <label for="rep-desde" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
             Desde
           </label>
           <input
             id="rep-desde"
             v-model="filtrosFechas.desde"
             type="date"
-            class="rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
           />
         </div>
         <div>
-          <label for="rep-hasta" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <label for="rep-hasta" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
             Hasta
           </label>
           <input
             id="rep-hasta"
             v-model="filtrosFechas.hasta"
             type="date"
-            class="rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
           />
         </div>
         <button
           type="submit"
           :disabled="cargando"
-          class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          class="rounded-md bg-[#1B4332] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#143326]"
         >
           Aplicar filtro
         </button>
         <button
           type="button"
-          class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm font-medium text-[#1C1917] hover:bg-[#F5F2EB]"
           @click="limpiarFechas"
         >
           Todo el historial
@@ -148,7 +154,7 @@ onMounted(() => {
 
       <form v-else class="flex flex-wrap items-end gap-3" @submit.prevent="cargarReporteActual">
         <div>
-          <label for="rep-umbral" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <label for="rep-umbral" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
             Umbral de alerta bajo stock (unidades)
           </label>
           <input
@@ -157,107 +163,108 @@ onMounted(() => {
             type="number"
             min="0"
             max="1000"
-            class="w-44 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            class="w-44 rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
           />
         </div>
         <button
           type="submit"
           :disabled="cargando"
-          class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          class="rounded-md bg-[#1B4332] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#143326]"
         >
           Actualizar inventario
         </button>
       </form>
     </section>
 
-    <div v-if="errorGeneral" role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-      {{ errorGeneral }}
+    <div v-if="errorGeneral" role="alert" class="flex items-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#991B1B]">
+      <AlertCircle class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+      <span>{{ errorGeneral }}</span>
     </div>
 
-    <div v-if="cargando" class="py-10 text-center text-sm text-slate-500">Generando reporte...</div>
+    <div v-if="cargando" class="py-10 text-center text-sm text-[#57534E]">Generando reporte...</div>
 
     <!-- REPORTE VENTAS -->
     <template v-else-if="tabActiva === 'ventas' && reporteVentas">
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p class="text-xs font-medium text-slate-500">Total de ventas</p>
-          <p class="mt-1 text-2xl font-bold text-slate-900">{{ reporteVentas.resumen.total_ventas }}</p>
+        <div class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#57534E]">Total de ventas</p>
+          <p class="mt-1 font-serif text-2xl font-semibold text-[#1C1917] tabular-nums">{{ reporteVentas.resumen.total_ventas }}</p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p class="text-xs font-medium text-slate-500">Monto total vendido</p>
-          <p class="mt-1 text-2xl font-bold text-emerald-700">{{ formatearBs(reporteVentas.resumen.monto_total) }}</p>
+        <div class="rounded-lg border border-[#BBDEC8] bg-[#EEF6F1] p-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#166534]">Monto total vendido</p>
+          <p class="mt-1 font-serif text-2xl font-semibold text-[#166534] tabular-nums">{{ formatearBs(reporteVentas.resumen.monto_total) }}</p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p class="text-xs font-medium text-slate-500">Unidades vendidas</p>
-          <p class="mt-1 text-2xl font-bold text-indigo-700">{{ reporteVentas.resumen.unidades_vendidas }}</p>
+        <div class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#57534E]">Unidades vendidas</p>
+          <p class="mt-1 font-serif text-2xl font-semibold text-[#1B4332] tabular-nums">{{ reporteVentas.resumen.unidades_vendidas }}</p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p class="text-xs font-medium text-slate-500">Ticket promedio</p>
-          <p class="mt-1 text-2xl font-bold text-slate-900">{{ formatearBs(reporteVentas.resumen.ticket_promedio) }}</p>
+        <div class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#57534E]">Ticket promedio</p>
+          <p class="mt-1 font-serif text-2xl font-semibold text-[#1C1917] tabular-nums">{{ formatearBs(reporteVentas.resumen.ticket_promedio) }}</p>
         </div>
       </div>
 
       <div class="grid gap-6 lg:grid-cols-2">
-        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 class="text-base font-bold text-slate-900">Por método de pago</h2>
+        <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-5">
+          <h2 class="font-serif text-lg font-semibold text-[#1C1917]">Por método de pago</h2>
           <div class="mt-3 space-y-2">
             <div
               v-for="item in reporteVentas.por_metodo_pago"
               :key="item.metodo_pago"
-              class="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm"
+              class="flex items-center justify-between rounded-md border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
             >
               <div>
-                <span class="font-semibold text-slate-900">{{ etiquetaMetodoPago(item.metodo_pago) }}</span>
-                <span class="ml-2 text-xs text-slate-500">({{ item.cantidad_ventas }} ventas)</span>
+                <span class="font-semibold text-[#1C1917]">{{ etiquetaMetodoPago(item.metodo_pago) }}</span>
+                <span class="ml-2 text-xs text-[#57534E] tabular-nums">({{ item.cantidad_ventas }} ventas)</span>
               </div>
-              <span class="font-bold text-slate-900">{{ formatearBs(item.monto_total) }}</span>
+              <span class="font-bold text-[#1C1917] tabular-nums">{{ formatearBs(item.monto_total) }}</span>
             </div>
-            <p v-if="reporteVentas.por_metodo_pago.length === 0" class="text-xs text-slate-500">Sin datos en el periodo.</p>
+            <p v-if="reporteVentas.por_metodo_pago.length === 0" class="text-xs text-[#57534E]">Sin datos en el periodo.</p>
           </div>
         </section>
 
-        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 class="text-base font-bold text-slate-900">Por categoría</h2>
+        <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-5">
+          <h2 class="font-serif text-lg font-semibold text-[#1C1917]">Por categoría</h2>
           <div class="mt-3 space-y-2">
             <div
               v-for="cat in reporteVentas.por_categoria"
               :key="cat.categoria"
-              class="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm"
+              class="flex items-center justify-between rounded-md border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
             >
               <div>
-                <span class="font-semibold text-slate-900">{{ cat.categoria }}</span>
-                <span class="ml-2 text-xs text-slate-500">({{ cat.unidades_vendidas }} unid.)</span>
+                <span class="font-semibold text-[#1C1917]">{{ cat.categoria }}</span>
+                <span class="ml-2 text-xs text-[#57534E] tabular-nums">({{ cat.unidades_vendidas }} unid.)</span>
               </div>
-              <span class="font-bold text-slate-900">{{ formatearBs(cat.monto_total) }}</span>
+              <span class="font-bold text-[#1C1917] tabular-nums">{{ formatearBs(cat.monto_total) }}</span>
             </div>
-            <p v-if="reporteVentas.por_categoria.length === 0" class="text-xs text-slate-500">Sin datos en el periodo.</p>
+            <p v-if="reporteVentas.por_categoria.length === 0" class="text-xs text-[#57534E]">Sin datos en el periodo.</p>
           </div>
         </section>
       </div>
 
-      <section class="rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div class="border-b border-slate-100 px-5 py-4">
-          <h2 class="text-base font-bold text-slate-900">Top 10 libros más vendidos</h2>
+      <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF]">
+        <div class="border-b border-[#E7E2D8] px-5 py-3.5">
+          <h2 id="tabla-top-libros-titulo" class="font-serif text-lg font-semibold text-[#1C1917]">Top 10 libros más vendidos</h2>
         </div>
-        <div class="overflow-x-auto">
-          <table class="min-w-full divide-y divide-slate-200 text-sm">
-            <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
+        <div tabindex="0" role="region" aria-labelledby="tabla-top-libros-titulo" class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-[#E7E2D8] text-sm">
+            <thead class="border-b border-[#E7E2D8] bg-[#FAF8F5] text-left text-xs font-semibold uppercase tracking-wider text-[#57534E]">
               <tr>
-                <th class="px-4 py-3">Libro</th>
-                <th class="px-4 py-3">Categoría</th>
-                <th class="px-4 py-3 text-center">Unidades</th>
-                <th class="px-4 py-3 text-right">Ingresos</th>
+                <th scope="col" class="px-4 py-2.5">Libro</th>
+                <th scope="col" class="px-4 py-2.5">Categoría</th>
+                <th scope="col" class="px-4 py-2.5 text-center">Unidades</th>
+                <th scope="col" class="px-4 py-2.5 text-right">Ingresos</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100">
-              <tr v-for="l in reporteVentas.top_libros" :key="l.libro_id">
-                <td class="px-4 py-3">
-                  <p class="font-semibold text-slate-900">{{ l.titulo }}</p>
-                  <p class="text-xs text-slate-500">{{ l.autor }}</p>
+            <tbody class="divide-y divide-[#E7E2D8] bg-[#FFFFFF]">
+              <tr v-for="l in reporteVentas.top_libros" :key="l.libro_id" class="transition-colors hover:bg-[#F5F2EB]">
+                <td class="px-4 py-2.5">
+                  <p class="font-semibold text-[#1C1917]">{{ l.titulo }}</p>
+                  <p class="text-xs text-[#57534E]">{{ l.autor }}</p>
                 </td>
-                <td class="px-4 py-3 text-xs text-slate-600">{{ l.categoria }}</td>
-                <td class="px-4 py-3 text-center font-bold text-indigo-700">{{ l.unidades_vendidas }}</td>
-                <td class="px-4 py-3 text-right font-bold text-slate-900">{{ formatearBs(l.monto_total) }}</td>
+                <td class="px-4 py-2.5 text-xs text-[#57534E]">{{ l.categoria }}</td>
+                <td class="px-4 py-2.5 text-center font-bold text-[#1B4332] tabular-nums">{{ l.unidades_vendidas }}</td>
+                <td class="px-4 py-2.5 text-right font-bold text-[#1C1917] tabular-nums">{{ formatearBs(l.monto_total) }}</td>
               </tr>
             </tbody>
           </table>
@@ -268,57 +275,57 @@ onMounted(() => {
     <!-- REPORTE INVENTARIO -->
     <template v-else-if="tabActiva === 'inventario' && reporteInventario">
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p class="text-xs font-medium text-slate-500">Total de títulos</p>
-          <p class="mt-1 text-2xl font-bold text-slate-900">{{ reporteInventario.resumen.total_titulos }}</p>
+        <div class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#57534E]">Total de títulos</p>
+          <p class="mt-1 font-serif text-2xl font-semibold text-[#1C1917] tabular-nums">{{ reporteInventario.resumen.total_titulos }}</p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p class="text-xs font-medium text-slate-500">Valor inventario venta</p>
-          <p class="mt-1 text-2xl font-bold text-emerald-700">
+        <div class="rounded-lg border border-[#BBDEC8] bg-[#EEF6F1] p-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#166534]">Valor inventario venta</p>
+          <p class="mt-1 font-serif text-2xl font-semibold text-[#166534] tabular-nums">
             {{ formatearBs(reporteInventario.resumen.valor_inventario_venta) }}
           </p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p class="text-xs font-medium text-slate-500">Unidades Venta / Sala</p>
-          <p class="mt-1 text-2xl font-bold text-indigo-700">
+        <div class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#57534E]">Unidades Venta / Sala</p>
+          <p class="mt-1 font-serif text-2xl font-semibold text-[#1B4332] tabular-nums">
             {{ reporteInventario.resumen.total_unidades_venta }} / {{ reporteInventario.resumen.total_unidades_sala }}
           </p>
         </div>
-        <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 shadow-sm">
-          <p class="text-xs font-semibold text-amber-800">
+        <div class="rounded-lg border border-[#FDE68A] bg-[#FEF3C7] p-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#B45309] tabular-nums">
             Alertas bajo stock (&le; {{ reporteInventario.umbral_bajo_stock }})
           </p>
-          <p class="mt-1 text-2xl font-bold text-amber-950">
+          <p class="mt-1 font-serif text-2xl font-semibold text-[#1C1917] tabular-nums">
             {{ reporteInventario.resumen.libros_bajo_stock_count }}
           </p>
-          <p class="text-xs text-amber-800">
+          <p class="text-xs text-[#B45309] tabular-nums">
             Sin stock venta: {{ reporteInventario.resumen.libros_sin_stock_venta_count }}
           </p>
         </div>
       </div>
 
-      <section class="rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div class="border-b border-slate-100 px-5 py-4">
-          <h2 class="text-base font-bold text-slate-900">Inventario por categoría</h2>
+      <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF]">
+        <div class="border-b border-[#E7E2D8] px-5 py-3.5">
+          <h2 id="tabla-inv-cat-titulo" class="font-serif text-lg font-semibold text-[#1C1917]">Inventario por categoría</h2>
         </div>
-        <div class="overflow-x-auto">
-          <table class="min-w-full divide-y divide-slate-200 text-sm">
-            <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
+        <div tabindex="0" role="region" aria-labelledby="tabla-inv-cat-titulo" class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-[#E7E2D8] text-sm">
+            <thead class="border-b border-[#E7E2D8] bg-[#FAF8F5] text-left text-xs font-semibold uppercase tracking-wider text-[#57534E]">
               <tr>
-                <th class="px-4 py-3">Categoría</th>
-                <th class="px-4 py-3 text-center">Títulos</th>
-                <th class="px-4 py-3 text-center">Stock Venta</th>
-                <th class="px-4 py-3 text-center">Stock Sala</th>
-                <th class="px-4 py-3 text-right">Valorizado</th>
+                <th scope="col" class="px-4 py-2.5">Categoría</th>
+                <th scope="col" class="px-4 py-2.5 text-center">Títulos</th>
+                <th scope="col" class="px-4 py-2.5 text-center">Stock Venta</th>
+                <th scope="col" class="px-4 py-2.5 text-center">Stock Sala</th>
+                <th scope="col" class="px-4 py-2.5 text-right">Valorizado</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100">
-              <tr v-for="c in reporteInventario.por_categoria" :key="c.categoria">
-                <td class="px-4 py-3 font-semibold text-slate-900">{{ c.categoria }}</td>
-                <td class="px-4 py-3 text-center text-slate-700">{{ c.titulos }}</td>
-                <td class="px-4 py-3 text-center font-semibold text-emerald-700">{{ c.unidades_venta }}</td>
-                <td class="px-4 py-3 text-center font-semibold text-sky-700">{{ c.unidades_sala }}</td>
-                <td class="px-4 py-3 text-right font-bold text-slate-900">
+            <tbody class="divide-y divide-[#E7E2D8] bg-[#FFFFFF]">
+              <tr v-for="c in reporteInventario.por_categoria" :key="c.categoria" class="transition-colors hover:bg-[#F5F2EB]">
+                <td class="px-4 py-2.5 font-semibold text-[#1C1917]">{{ c.categoria }}</td>
+                <td class="px-4 py-2.5 text-center text-[#57534E] tabular-nums">{{ c.titulos }}</td>
+                <td class="px-4 py-2.5 text-center font-semibold text-[#166534] tabular-nums">{{ c.unidades_venta }}</td>
+                <td class="px-4 py-2.5 text-center font-semibold text-[#B45309] tabular-nums">{{ c.unidades_sala }}</td>
+                <td class="px-4 py-2.5 text-right font-bold text-[#1C1917] tabular-nums">
                   {{ formatearBs(c.valor_inventario_venta) }}
                 </td>
               </tr>
@@ -327,40 +334,41 @@ onMounted(() => {
         </div>
       </section>
 
-      <section class="rounded-2xl border border-amber-200 bg-white shadow-sm">
-        <div class="border-b border-amber-100 bg-amber-50/70 px-5 py-4">
-          <h2 class="text-base font-bold text-amber-950">Alertas de bajo stock para venta</h2>
+      <section class="rounded-lg border border-[#FDE68A] bg-[#FFFFFF]">
+        <div class="flex items-center gap-2 border-b border-[#FDE68A] bg-[#FEF3C7] px-5 py-3.5">
+          <AlertTriangle class="h-4 w-4 text-[#B45309]" :stroke-width="1.75" aria-hidden="true" />
+          <h2 id="tabla-bajo-stock-titulo" class="font-serif text-lg font-semibold text-[#1C1917]">Alertas de bajo stock para venta</h2>
         </div>
-        <div class="overflow-x-auto">
-          <table class="min-w-full divide-y divide-slate-200 text-sm">
-            <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
+        <div tabindex="0" role="region" aria-labelledby="tabla-bajo-stock-titulo" class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-[#E7E2D8] text-sm">
+            <thead class="border-b border-[#E7E2D8] bg-[#FAF8F5] text-left text-xs font-semibold uppercase tracking-wider text-[#57534E]">
               <tr>
-                <th class="px-4 py-3">Libro</th>
-                <th class="px-4 py-3">Categoría</th>
-                <th class="px-4 py-3 text-center">Stock Venta</th>
-                <th class="px-4 py-3 text-center">Stock Sala</th>
-                <th class="px-4 py-3 text-right">Precio</th>
+                <th scope="col" class="px-4 py-2.5">Libro</th>
+                <th scope="col" class="px-4 py-2.5">Categoría</th>
+                <th scope="col" class="px-4 py-2.5 text-center">Stock Venta</th>
+                <th scope="col" class="px-4 py-2.5 text-center">Stock Sala</th>
+                <th scope="col" class="px-4 py-2.5 text-right">Precio</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100">
+            <tbody class="divide-y divide-[#E7E2D8] bg-[#FFFFFF]">
               <tr v-if="reporteInventario.alertas_bajo_stock.length === 0">
-                <td colspan="5" class="px-4 py-6 text-center text-slate-500">
+                <td colspan="5" class="px-4 py-6 text-center text-[#57534E]">
                   Todos los libros superan el umbral configurado.
                 </td>
               </tr>
-              <tr v-for="a in reporteInventario.alertas_bajo_stock" :key="a.id">
-                <td class="px-4 py-3">
-                  <p class="font-semibold text-slate-900">{{ a.titulo }}</p>
-                  <p class="text-xs text-slate-500">{{ a.autor }}</p>
+              <tr v-for="a in reporteInventario.alertas_bajo_stock" :key="a.id" class="transition-colors hover:bg-[#F5F2EB]">
+                <td class="px-4 py-2.5">
+                  <p class="font-semibold text-[#1C1917]">{{ a.titulo }}</p>
+                  <p class="text-xs text-[#57534E]">{{ a.autor }}</p>
                 </td>
-                <td class="px-4 py-3 text-xs text-slate-600">{{ a.categoria }}</td>
-                <td class="px-4 py-3 text-center">
-                  <span class="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-bold text-rose-800">
+                <td class="px-4 py-2.5 text-xs text-[#57534E]">{{ a.categoria }}</td>
+                <td class="px-4 py-2.5 text-center">
+                  <span class="rounded-md border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-xs font-bold text-[#991B1B] tabular-nums">
                     {{ a.stock_venta }}
                   </span>
                 </td>
-                <td class="px-4 py-3 text-center text-xs text-slate-700">{{ a.stock_sala }}</td>
-                <td class="px-4 py-3 text-right font-semibold text-slate-900">{{ formatearBs(a.precio_venta) }}</td>
+                <td class="px-4 py-2.5 text-center text-xs text-[#1C1917] tabular-nums">{{ a.stock_sala }}</td>
+                <td class="px-4 py-2.5 text-right font-semibold text-[#1C1917] tabular-nums">{{ formatearBs(a.precio_venta) }}</td>
               </tr>
             </tbody>
           </table>
@@ -371,35 +379,35 @@ onMounted(() => {
     <!-- REPORTE CAJA -->
     <template v-else-if="tabActiva === 'caja' && reporteCaja">
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p class="text-xs font-medium text-slate-500">Cajas (Abiertas / Cerradas)</p>
-          <p class="mt-1 text-2xl font-bold text-slate-900">
+        <div class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#57534E]">Cajas (Abiertas / Cerradas)</p>
+          <p class="mt-1 font-serif text-2xl font-semibold text-[#1C1917] tabular-nums">
             {{ reporteCaja.resumen.total_cajas }}
-            <span class="text-sm font-normal text-slate-500">
+            <span class="font-sans text-sm font-normal text-[#57534E]">
               ({{ reporteCaja.resumen.cajas_abiertas }} / {{ reporteCaja.resumen.cajas_cerradas }})
             </span>
           </p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p class="text-xs font-medium text-slate-500">Esperado acumulado (efectivo)</p>
-          <p class="mt-1 text-2xl font-bold text-indigo-700">
+        <div class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#57534E]">Esperado acumulado (efectivo)</p>
+          <p class="mt-1 font-serif text-2xl font-semibold text-[#1B4332] tabular-nums">
             {{ formatearBs(reporteCaja.resumen.total_monto_esperado) }}
           </p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p class="text-xs font-medium text-slate-500">Declarado acumulado</p>
-          <p class="mt-1 text-2xl font-bold text-slate-900">
+        <div class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#57534E]">Declarado acumulado</p>
+          <p class="mt-1 font-serif text-2xl font-semibold text-[#1C1917] tabular-nums">
             {{ formatearBs(reporteCaja.resumen.total_monto_final_declarado) }}
           </p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p class="text-xs font-medium text-slate-500">Diferencia acumulada</p>
+        <div class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#57534E]">Diferencia acumulada</p>
           <p
-            class="mt-1 text-2xl font-bold"
+            class="mt-1 font-serif text-2xl font-semibold tabular-nums"
             :class="
               Number(reporteCaja.resumen.diferencia_acumulada) === 0
-                ? 'text-emerald-700'
-                : 'text-rose-700'
+                ? 'text-[#166534]'
+                : 'text-[#991B1B]'
             "
           >
             {{ formatearBs(reporteCaja.resumen.diferencia_acumulada) }}
@@ -408,95 +416,99 @@ onMounted(() => {
       </div>
 
       <div class="grid gap-6 lg:grid-cols-2">
-        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 class="text-base font-bold text-slate-900">Movimientos por método de pago</h2>
+        <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-5">
+          <h2 class="font-serif text-lg font-semibold text-[#1C1917]">Movimientos por método de pago</h2>
           <div class="mt-3 space-y-2">
             <div
               v-for="m in reporteCaja.por_metodo_pago"
               :key="m.metodo_pago"
-              class="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm"
+              class="flex items-center justify-between rounded-md border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
             >
-              <span class="font-semibold text-slate-900">{{ etiquetaMetodoPago(m.metodo_pago) }}</span>
-              <div class="text-right text-xs">
-                <span class="text-emerald-700">+{{ formatearBs(m.ingresos) }}</span>
-                <span class="mx-1 text-slate-400">|</span>
-                <span class="text-rose-700">-{{ formatearBs(m.egresos) }}</span>
-                <span class="ml-2 font-bold text-slate-900">Neto: {{ formatearBs(m.neto) }}</span>
+              <span class="font-semibold text-[#1C1917]">{{ etiquetaMetodoPago(m.metodo_pago) }}</span>
+              <div class="text-right text-xs tabular-nums">
+                <span class="text-[#166534]">+{{ formatearBs(m.ingresos) }}</span>
+                <span class="mx-1 text-[#E7E2D8]">|</span>
+                <span class="text-[#991B1B]">-{{ formatearBs(m.egresos) }}</span>
+                <span class="ml-2 font-bold text-[#1C1917]">Neto: {{ formatearBs(m.neto) }}</span>
               </div>
             </div>
           </div>
         </section>
 
-        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 class="text-base font-bold text-slate-900">Movimientos por origen</h2>
+        <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-5">
+          <h2 class="font-serif text-lg font-semibold text-[#1C1917]">Movimientos por origen</h2>
           <div class="mt-3 space-y-2">
             <div
               v-for="o in reporteCaja.por_origen"
               :key="o.origen_tipo"
-              class="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm"
+              class="flex items-center justify-between rounded-md border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
             >
               <div>
-                <span class="font-semibold text-slate-900">{{ o.origen_tipo }}</span>
-                <span class="ml-2 text-xs text-slate-500">({{ o.cantidad_movimientos }} mov.)</span>
+                <span class="font-semibold text-[#1C1917]">{{ o.origen_tipo }}</span>
+                <span class="ml-2 text-xs text-[#57534E] tabular-nums">({{ o.cantidad_movimientos }} mov.)</span>
               </div>
-              <div class="text-right text-xs">
-                <span class="font-semibold text-emerald-700">+{{ formatearBs(o.ingresos) }}</span>
-                <span class="ml-2 font-semibold text-rose-700">-{{ formatearBs(o.egresos) }}</span>
+              <div class="text-right text-xs tabular-nums">
+                <span class="font-semibold text-[#166534]">+{{ formatearBs(o.ingresos) }}</span>
+                <span class="ml-2 font-semibold text-[#991B1B]">-{{ formatearBs(o.egresos) }}</span>
               </div>
             </div>
           </div>
         </section>
       </div>
 
-      <section class="rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div class="border-b border-slate-100 px-5 py-4">
-          <h2 class="text-base font-bold text-slate-900">Historial de cajas</h2>
+      <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF]">
+        <div class="border-b border-[#E7E2D8] px-5 py-3.5">
+          <h2 id="tabla-hist-cajas-titulo" class="font-serif text-lg font-semibold text-[#1C1917]">Historial de cajas</h2>
         </div>
-        <div class="overflow-x-auto">
-          <table class="min-w-full divide-y divide-slate-200 text-sm">
-            <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
+        <div tabindex="0" role="region" aria-labelledby="tabla-hist-cajas-titulo" class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-[#E7E2D8] text-sm">
+            <thead class="border-b border-[#E7E2D8] bg-[#FAF8F5] text-left text-xs font-semibold uppercase tracking-wider text-[#57534E]">
               <tr>
-                <th class="px-4 py-3">Caja</th>
-                <th class="px-4 py-3">Empleado</th>
-                <th class="px-4 py-3">Apertura / Cierre</th>
-                <th class="px-4 py-3 text-right">Inicial</th>
-                <th class="px-4 py-3 text-right">Esperado</th>
-                <th class="px-4 py-3 text-right">Declarado</th>
-                <th class="px-4 py-3 text-right">Diferencia</th>
-                <th class="px-4 py-3">Estado</th>
+                <th scope="col" class="px-4 py-2.5">Caja</th>
+                <th scope="col" class="px-4 py-2.5">Empleado</th>
+                <th scope="col" class="px-4 py-2.5">Apertura / Cierre</th>
+                <th scope="col" class="px-4 py-2.5 text-right">Inicial</th>
+                <th scope="col" class="px-4 py-2.5 text-right">Esperado</th>
+                <th scope="col" class="px-4 py-2.5 text-right">Declarado</th>
+                <th scope="col" class="px-4 py-2.5 text-right">Diferencia</th>
+                <th scope="col" class="px-4 py-2.5">Estado</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100">
-              <tr v-for="c in reporteCaja.cajas" :key="c.id">
-                <td class="whitespace-nowrap px-4 py-3 font-semibold text-slate-900">#{{ c.id }}</td>
-                <td class="px-4 py-3 text-xs text-slate-700">{{ c.empleado?.nombre || `#${c.empleado_id}` }}</td>
-                <td class="px-4 py-3 text-xs text-slate-600">
+            <tbody class="divide-y divide-[#E7E2D8] bg-[#FFFFFF]">
+              <tr v-for="c in reporteCaja.cajas" :key="c.id" class="transition-colors hover:bg-[#F5F2EB]">
+                <td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-semibold text-[#1C1917] tabular-nums">#{{ c.id }}</td>
+                <td class="px-4 py-2.5 text-xs text-[#1C1917]">{{ c.empleado?.nombre || `#${c.empleado_id}` }}</td>
+                <td class="px-4 py-2.5 text-xs text-[#57534E] tabular-nums">
                   <div>{{ formatearFechaHora(c.fecha_apertura) }}</div>
-                  <div v-if="c.fecha_cierre" class="text-slate-400">{{ formatearFechaHora(c.fecha_cierre) }}</div>
+                  <div v-if="c.fecha_cierre" class="text-[#57534E]/70">{{ formatearFechaHora(c.fecha_cierre) }}</div>
                 </td>
-                <td class="whitespace-nowrap px-4 py-3 text-right text-xs">{{ formatearBs(c.monto_inicial) }}</td>
-                <td class="whitespace-nowrap px-4 py-3 text-right text-xs">
+                <td class="whitespace-nowrap px-4 py-2.5 text-right text-xs text-[#1C1917] tabular-nums">{{ formatearBs(c.monto_inicial) }}</td>
+                <td class="whitespace-nowrap px-4 py-2.5 text-right text-xs text-[#1C1917] tabular-nums">
                   {{ c.monto_esperado !== null ? formatearBs(c.monto_esperado) : '—' }}
                 </td>
-                <td class="whitespace-nowrap px-4 py-3 text-right text-xs">
+                <td class="whitespace-nowrap px-4 py-2.5 text-right text-xs text-[#1C1917] tabular-nums">
                   {{ c.monto_final_declarado !== null ? formatearBs(c.monto_final_declarado) : '—' }}
                 </td>
                 <td
-                  class="whitespace-nowrap px-4 py-3 text-right text-xs font-bold"
+                  class="whitespace-nowrap px-4 py-2.5 text-right text-xs font-bold tabular-nums"
                   :class="
                     c.diferencia === null
-                      ? 'text-slate-400'
+                      ? 'text-[#57534E]'
                       : Number(c.diferencia) === 0
-                        ? 'text-emerald-700'
-                        : 'text-rose-700'
+                        ? 'text-[#166534]'
+                        : 'text-[#991B1B]'
                   "
                 >
                   {{ c.diferencia !== null ? formatearBs(c.diferencia) : '—' }}
                 </td>
-                <td class="whitespace-nowrap px-4 py-3">
+                <td class="whitespace-nowrap px-4 py-2.5">
                   <span
-                    class="rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                    :class="c.abierta ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'"
+                    class="rounded-md border px-2 py-0.5 text-xs font-semibold"
+                    :class="
+                      c.abierta
+                        ? 'border-[#BBDEC8] bg-[#EEF6F1] text-[#166534]'
+                        : 'border-[#E7E2D8] bg-[#FAF8F5] text-[#57534E]'
+                    "
                   >
                     {{ c.abierta ? 'Abierta' : 'Cerrada' }}
                   </span>

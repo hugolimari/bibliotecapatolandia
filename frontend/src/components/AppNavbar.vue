@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { BookOpen, LogOut, Menu, X } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/authStore'
 import { useCajaStore } from '../stores/cajaStore'
 import { etiquetaRol } from '../utils/format'
@@ -62,20 +63,18 @@ async function cerrarSesion() {
 </script>
 
 <template>
-  <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+  <header class="sticky top-0 z-30 border-b border-[#E7E2D8] bg-[#FFFFFF]">
     <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
       <RouterLink
         to="/catalogo"
-        class="flex items-center gap-2.5 rounded-lg text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+        class="flex items-center gap-3 rounded-md text-[#1C1917] transition hover:opacity-90"
       >
-        <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
-          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-          </svg>
+        <span class="flex h-9 w-9 items-center justify-center rounded-md bg-[#1B4332] text-white">
+          <BookOpen class="h-5 w-5" :stroke-width="1.75" aria-hidden="true" />
         </span>
         <div class="leading-tight">
-          <span class="block text-base font-bold tracking-tight">Patolandia</span>
-          <span class="block text-[11px] font-medium text-slate-500">Librería &amp; Sala de Lectura</span>
+          <span class="block font-serif text-lg font-semibold tracking-tight text-[#1C1917]">Biblioteca Patolandia</span>
+          <span class="block text-[11px] font-medium tracking-wide text-[#57534E]">Librería &amp; Sala de Lectura</span>
         </div>
       </RouterLink>
 
@@ -85,27 +84,27 @@ async function cerrarSesion() {
           :key="item.to"
           :to="item.to"
           :aria-current="esRutaActiva(item.to) ? 'page' : undefined"
-          class="rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+          class="rounded-md px-3 py-1.5 text-sm font-medium transition-colors"
           :class="
             esRutaActiva(item.to)
-              ? 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              ? 'border border-[#E7E2D8] bg-[#F5F2EB] font-semibold text-[#1B4332]'
+              : 'border border-transparent text-[#57534E] hover:bg-[#F5F2EB] hover:text-[#1C1917]'
           "
         >
           {{ item.label }}
         </RouterLink>
       </nav>
 
-      <div class="hidden lg:flex lg:items-center lg:gap-3">
+      <div class="hidden lg:flex lg:items-center lg:gap-2.5">
         <template v-if="authStore.estaAutenticado">
-          <div class="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1">
-            <span class="text-xs font-medium text-slate-700">{{ authStore.user?.nombre }}</span>
+          <div class="flex items-center gap-2 rounded-md border border-[#E7E2D8] bg-[#FAF8F5] px-3 py-1.5">
+            <span class="text-xs font-medium text-[#1C1917]">{{ authStore.user?.nombre }}</span>
             <span
-              class="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+              class="rounded-md border px-2 py-0.5 text-[11px] font-semibold"
               :class="{
-                'bg-indigo-100 text-indigo-800': authStore.esGerente,
-                'bg-emerald-100 text-emerald-800': authStore.esCajero,
-                'bg-slate-200 text-slate-700': authStore.esInvitado,
+                'border-[#BBDEC8] bg-[#EEF6F1] text-[#1B4332]': authStore.esGerente,
+                'border-[#FDE68A] bg-[#FEF3C7] text-[#B45309]': authStore.esCajero,
+                'border-[#E7E2D8] bg-[#FFFFFF] text-[#57534E]': authStore.esInvitado,
               }"
             >
               {{ etiquetaRol(authStore.rol) }}
@@ -113,22 +112,23 @@ async function cerrarSesion() {
           </div>
           <button
             type="button"
-            class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 hover:text-rose-700"
+            class="inline-flex items-center gap-1.5 rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-1.5 text-sm font-medium text-[#1C1917] transition hover:bg-[#F5F2EB] hover:text-[#991B1B]"
             @click="cerrarSesion"
           >
-            Salir
+            <LogOut class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+            <span>Salir</span>
           </button>
         </template>
         <template v-else>
           <RouterLink
             to="/login"
-            class="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
+            class="rounded-md border border-transparent px-3 py-1.5 text-sm font-medium text-[#1C1917] transition hover:bg-[#F5F2EB]"
           >
             Iniciar sesión
           </RouterLink>
           <RouterLink
             to="/registro"
-            class="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+            class="rounded-md bg-[#1B4332] px-3.5 py-1.5 text-sm font-semibold text-white transition hover:bg-[#143326]"
           >
             Registrarse
           </RouterLink>
@@ -137,65 +137,62 @@ async function cerrarSesion() {
 
       <button
         type="button"
-        class="inline-flex items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-100 lg:hidden"
+        class="inline-flex items-center justify-center rounded-md border border-[#E7E2D8] bg-[#FFFFFF] p-2 text-[#1C1917] hover:bg-[#F5F2EB] lg:hidden"
         :aria-expanded="menuMovilAbierto"
         aria-controls="menu-movil"
         aria-label="Abrir menú de navegación"
         @click="menuMovilAbierto = !menuMovilAbierto"
       >
-        <svg v-if="!menuMovilAbierto" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-        </svg>
-        <svg v-else class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-        </svg>
+        <Menu v-if="!menuMovilAbierto" class="h-5 w-5" :stroke-width="1.75" aria-hidden="true" />
+        <X v-else class="h-5 w-5" :stroke-width="1.75" aria-hidden="true" />
       </button>
     </div>
 
-    <div v-if="menuMovilAbierto" id="menu-movil" class="border-t border-slate-200 bg-white px-4 py-3 lg:hidden">
+    <div v-if="menuMovilAbierto" id="menu-movil" class="border-t border-[#E7E2D8] bg-[#FAF8F5] px-4 py-3 lg:hidden">
       <nav aria-label="Navegación móvil" class="flex flex-col gap-1">
         <RouterLink
           v-for="item in enlaces"
           :key="item.to"
           :to="item.to"
           :aria-current="esRutaActiva(item.to) ? 'page' : undefined"
-          class="rounded-lg px-3 py-2.5 text-sm font-medium"
+          class="rounded-md px-3 py-2.5 text-sm font-medium transition-colors"
           :class="
             esRutaActiva(item.to)
-              ? 'bg-indigo-50 text-indigo-700'
-              : 'text-slate-700 hover:bg-slate-100'
+              ? 'border border-[#E7E2D8] bg-[#FFFFFF] font-semibold text-[#1B4332]'
+              : 'text-[#57534E] hover:bg-[#F5F2EB] hover:text-[#1C1917]'
           "
         >
           {{ item.label }}
         </RouterLink>
       </nav>
 
-      <div class="mt-3 border-t border-slate-100 pt-3">
+      <div class="mt-3 border-t border-[#E7E2D8] pt-3">
         <template v-if="authStore.estaAutenticado">
-          <div class="mb-2 flex items-center justify-between text-sm">
-            <span class="font-medium text-slate-800">{{ authStore.user?.nombre }}</span>
-            <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+          <div class="mb-2.5 flex items-center justify-between text-sm">
+            <span class="font-medium text-[#1C1917]">{{ authStore.user?.nombre }}</span>
+            <span class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-2.5 py-0.5 text-xs font-semibold text-[#57534E]">
               {{ etiquetaRol(authStore.rol) }}
             </span>
           </div>
           <button
             type="button"
-            class="w-full rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700"
+            class="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm font-medium text-[#991B1B] hover:bg-[#FEF2F2]"
             @click="cerrarSesion"
           >
-            Cerrar sesión
+            <LogOut class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+            <span>Cerrar sesión</span>
           </button>
         </template>
         <div v-else class="flex gap-2">
           <RouterLink
             to="/login"
-            class="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-center text-sm font-medium text-slate-700"
+            class="flex-1 rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-center text-sm font-medium text-[#1C1917] hover:bg-[#F5F2EB]"
           >
             Iniciar sesión
           </RouterLink>
           <RouterLink
             to="/registro"
-            class="flex-1 rounded-lg bg-indigo-600 px-3 py-2 text-center text-sm font-semibold text-white"
+            class="flex-1 rounded-md bg-[#1B4332] px-3 py-2 text-center text-sm font-semibold text-white hover:bg-[#143326]"
           >
             Registrarse
           </RouterLink>

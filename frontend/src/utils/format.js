@@ -76,13 +76,61 @@ export function etiquetaTipoPase(tipo) {
 
 export function claseEstadoPase(estado) {
   const mapa = {
-    emitido: 'bg-sky-100 text-sky-800 border-sky-200',
-    activo: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-    pausado: 'bg-amber-100 text-amber-800 border-amber-200',
-    cancelado: 'bg-rose-100 text-rose-800 border-rose-200',
-    expirado: 'bg-slate-200 text-slate-700 border-slate-300',
+    emitido: 'bg-[#F5F2EB] text-[#1B4332] border-[#C6DFCF]',
+    activo: 'bg-[#EEF6F1] text-[#166534] border-[#BBDEC8]',
+    pausado: 'bg-[#FEF3C7] text-[#B45309] border-[#FDE68A]',
+    cancelado: 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]',
+    expirado: 'bg-[#F5F2EB] text-[#57534E] border-[#E7E2D8]',
   }
-  return mapa[estado] ?? 'bg-slate-100 text-slate-700 border-slate-200'
+  return mapa[estado] ?? 'bg-[#F5F2EB] text-[#57534E] border-[#E7E2D8]'
+}
+
+/**
+ * Devuelve tokens visuales sobrios y editoriales para portadas tipográficas según categoría.
+ *
+ * @param {string | null | undefined} categoria
+ * @returns {{ lomo: string, banda: string, etiqueta: string, fondo: string }}
+ */
+export function estiloPortadaCategoria(categoria) {
+  const variantes = [
+    {
+      lomo: 'bg-[#1B4332]',
+      banda: 'border-t-[#1B4332]',
+      etiqueta: 'text-[#1B4332]',
+      fondo: 'bg-[#F5F2EB]',
+    },
+    {
+      lomo: 'bg-[#B45309]',
+      banda: 'border-t-[#B45309]',
+      etiqueta: 'text-[#B45309]',
+      fondo: 'bg-[#FEF8EB]',
+    },
+    {
+      lomo: 'bg-[#1C1917]',
+      banda: 'border-t-[#1C1917]',
+      etiqueta: 'text-[#1C1917]',
+      fondo: 'bg-[#F5F2EB]',
+    },
+    {
+      lomo: 'bg-[#166534]',
+      banda: 'border-t-[#166534]',
+      etiqueta: 'text-[#166534]',
+      fondo: 'bg-[#F3F6F4]',
+    },
+    {
+      lomo: 'bg-[#57534E]',
+      banda: 'border-t-[#57534E]',
+      etiqueta: 'text-[#57534E]',
+      fondo: 'bg-[#F7F5F0]',
+    },
+  ]
+
+  const texto = String(categoria || 'General').trim().toLowerCase()
+  let hash = 0
+  for (let i = 0; i < texto.length; i += 1) {
+    hash = (hash * 31 + texto.charCodeAt(i)) % 997
+  }
+  return variantes[hash % variantes.length]
 }
 
 export function etiquetaRol(rol) {

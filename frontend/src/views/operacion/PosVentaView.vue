@@ -1,6 +1,16 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Minus,
+  Plus,
+  RefreshCw,
+  Search,
+  ShoppingBag,
+  Trash2,
+} from 'lucide-vue-next'
 import { useAuthStore } from '../../stores/authStore'
 import { useCajaStore } from '../../stores/cajaStore'
 import api, { extraerMensajeError } from '../../services/api'
@@ -159,11 +169,13 @@ onMounted(() => {
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E2D8] pb-4">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900">Punto de Venta (POS)</h1>
-        <p class="text-sm text-slate-600">
-          Venta directa descontando exclusivamente <code class="rounded bg-slate-100 px-1 text-xs">stock_venta</code> con
+        <h1 class="font-serif text-2xl font-semibold tracking-tight text-[#1C1917] sm:text-3xl">
+          Punto de Venta (POS)
+        </h1>
+        <p class="mt-1 text-sm text-[#57534E]">
+          Venta directa descontando exclusivamente <code class="rounded bg-[#F5F2EB] px-1.5 py-0.5 font-mono text-xs text-[#1C1917]">stock_venta</code> con
           protección transaccional.
         </p>
       </div>
@@ -173,18 +185,21 @@ onMounted(() => {
     <div
       v-if="!cajaStore.tieneCajaAbierta"
       role="alert"
-      class="rounded-2xl border-2 border-amber-300 bg-amber-50 p-5 shadow-sm"
+      class="rounded-lg border border-[#FDE68A] bg-[#FEF3C7] p-5"
     >
       <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h2 class="text-base font-bold text-amber-950">Caja cerrada — Ventas bloqueadas</h2>
-          <p class="mt-1 text-sm text-amber-800">
-            Debes abrir una caja antes de poder agregar ítems o cobrar ventas en el punto de venta.
-          </p>
+        <div class="flex items-start gap-3">
+          <AlertTriangle class="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" :stroke-width="1.75" aria-hidden="true" />
+          <div>
+            <h2 class="font-serif text-lg font-semibold text-[#1C1917]">Caja cerrada — Ventas bloqueadas</h2>
+            <p class="mt-0.5 text-sm text-[#57534E]">
+              Debes abrir una caja antes de poder agregar ítems o cobrar ventas en el punto de venta.
+            </p>
+          </div>
         </div>
         <RouterLink
           to="/caja"
-          class="shrink-0 rounded-xl bg-amber-600 px-4 py-2.5 text-center text-sm font-semibold text-white shadow-sm transition hover:bg-amber-700"
+          class="shrink-0 rounded-md bg-[#B45309] px-4 py-2 text-center text-sm font-semibold text-white transition hover:bg-[#92400E]"
         >
           Abrir caja ahora
         </RouterLink>
@@ -195,17 +210,18 @@ onMounted(() => {
     <section
       v-if="comprobanteVenta"
       aria-live="polite"
-      class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 shadow-sm"
+      class="rounded-lg border border-[#BBDEC8] bg-[#EEF6F1] p-5"
     >
-      <div class="flex flex-wrap items-start justify-between gap-3 border-b border-emerald-200 pb-3">
+      <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[#BBDEC8] pb-3">
         <div>
-          <span class="rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white">
-            Venta registrada
+          <span class="inline-flex items-center gap-1 rounded-md bg-[#166534] px-2.5 py-0.5 text-xs font-semibold text-white">
+            <CheckCircle2 class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+            <span>Venta registrada</span>
           </span>
-          <h2 class="mt-1.5 text-lg font-bold text-emerald-950">
+          <h2 class="mt-2 font-serif text-xl font-semibold text-[#1C1917] tabular-nums">
             Comprobante Venta #{{ comprobanteVenta.id }}
           </h2>
-          <p class="text-xs text-emerald-800">
+          <p class="mt-0.5 text-xs text-[#57534E]">
             Fecha: {{ formatearFechaHora(comprobanteVenta.fecha) }} ·
             Método: {{ etiquetaMetodoPago(comprobanteVenta.metodo_pago) }} ·
             Cajero: {{ comprobanteVenta.cajero?.nombre || authStore.user?.nombre }}
@@ -214,7 +230,7 @@ onMounted(() => {
 
         <button
           type="button"
-          class="rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+          class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#F5F2EB]"
           @click="comprobanteVenta = null"
         >
           Cerrar comprobante
@@ -225,49 +241,56 @@ onMounted(() => {
         <div
           v-for="det in comprobanteVenta.detalles"
           :key="det.id"
-          class="flex items-center justify-between rounded-lg bg-white/80 px-3 py-2 text-xs sm:text-sm"
+          class="flex items-center justify-between rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-xs sm:text-sm"
         >
           <span>
-            <strong class="font-semibold text-slate-900">{{ det.cantidad }}x</strong>
+            <strong class="font-semibold text-[#1C1917] tabular-nums">{{ det.cantidad }}x</strong>
             {{ det.libro?.titulo || `Libro #${det.libro_id}` }}
-            <span class="text-slate-500">({{ formatearBs(det.precio_unitario) }} c/u)</span>
+            <span class="text-[#57534E] tabular-nums">({{ formatearBs(det.precio_unitario) }} c/u)</span>
           </span>
-          <span class="font-bold text-slate-900">{{ formatearBs(det.subtotal) }}</span>
+          <span class="font-bold text-[#1C1917] tabular-nums">{{ formatearBs(det.subtotal) }}</span>
         </div>
       </div>
 
-      <div class="mt-3 flex items-center justify-between border-t border-emerald-200 pt-3">
-        <span class="text-sm font-semibold text-emerald-900">Total cobrado</span>
-        <span class="text-xl font-bold text-emerald-950">{{ formatearBs(comprobanteVenta.total) }}</span>
+      <div class="mt-3 flex items-center justify-between border-t border-[#BBDEC8] pt-3">
+        <span class="text-sm font-semibold text-[#166534]">Total cobrado</span>
+        <span class="font-serif text-2xl font-semibold text-[#166534] tabular-nums">{{ formatearBs(comprobanteVenta.total) }}</span>
       </div>
     </section>
 
     <div class="grid gap-6 lg:grid-cols-12">
       <!-- Buscador y lista de libros -->
       <section class="space-y-4 lg:col-span-7">
-        <search class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div role="search" aria-label="Buscar libro para venta" class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
           <div class="grid gap-3 sm:grid-cols-3">
             <div class="sm:col-span-2">
-              <label for="pos-buscar" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <label for="pos-buscar" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
                 Buscar libro
               </label>
-              <input
-                id="pos-buscar"
-                v-model="busqueda"
-                type="search"
-                placeholder="Título, autor o ISBN..."
-                class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-              />
+              <div class="relative">
+                <Search
+                  class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#57534E]"
+                  :stroke-width="1.75"
+                  aria-hidden="true"
+                />
+                <input
+                  id="pos-buscar"
+                  v-model="busqueda"
+                  type="search"
+                  placeholder="Título, autor o ISBN..."
+                  class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] py-2 pl-9 pr-3.5 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
+                />
+              </div>
             </div>
 
             <div>
-              <label for="pos-cat" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <label for="pos-cat" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
                 Categoría
               </label>
               <select
                 id="pos-cat"
                 v-model="categoriaFiltro"
-                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
               >
                 <option value="">Todas</option>
                 <option v-for="cat in categoriasDisponibles" :key="cat" :value="cat">
@@ -276,15 +299,15 @@ onMounted(() => {
               </select>
             </div>
           </div>
-        </search>
+        </div>
 
         <div class="grid gap-3 sm:grid-cols-2">
-          <div v-if="cargandoLibros" class="col-span-full py-8 text-center text-sm text-slate-500">
+          <div v-if="cargandoLibros" class="col-span-full py-8 text-center text-sm text-[#57534E]">
             Cargando libros...
           </div>
           <div
             v-else-if="librosFiltrados.length === 0"
-            class="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500"
+            class="col-span-full rounded-lg border border-dashed border-[#E7E2D8] bg-[#FFFFFF] p-8 text-center text-sm text-[#57534E]"
           >
             No hay libros que coincidan con tu búsqueda.
           </div>
@@ -292,28 +315,34 @@ onMounted(() => {
           <article
             v-for="libro in librosFiltrados"
             :key="libro.id"
-            class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+            class="flex flex-col justify-between rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-3.5 transition hover:border-[#1B4332]/40"
           >
             <div>
               <div class="flex items-start justify-between gap-2">
-                <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                <span class="rounded-md border border-[#E7E2D8] bg-[#FAF8F5] px-2 py-0.5 text-[11px] font-medium text-[#57534E]">
                   {{ libro.categoria }}
                 </span>
-                <span class="text-sm font-bold text-indigo-700">{{ formatearBs(libro.precio_venta) }}</span>
+                <span class="text-sm font-bold text-[#1B4332] tabular-nums">{{ formatearBs(libro.precio_venta) }}</span>
               </div>
-              <h2 class="mt-2 text-sm font-bold text-slate-900">{{ libro.titulo }}</h2>
-              <p class="text-xs text-slate-500">{{ libro.autor }} · {{ libro.isbn }}</p>
+              <h2 class="mt-2 font-sans text-sm font-bold leading-snug text-[#1C1917]">{{ libro.titulo }}</h2>
+              <p class="mt-0.5 text-xs text-[#57534E]">
+                {{ libro.autor }} · <span class="font-mono tabular-nums">{{ libro.isbn }}</span>
+              </p>
             </div>
 
-            <div class="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+            <div class="mt-3 flex items-center justify-between gap-2 border-t border-[#E7E2D8] pt-2.5">
               <div class="flex gap-1.5 text-[11px]">
                 <span
-                  class="rounded-full px-2 py-0.5 font-semibold"
-                  :class="libro.stock_venta > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'"
+                  class="rounded-md border px-2 py-0.5 font-semibold tabular-nums"
+                  :class="
+                    libro.stock_venta > 0
+                      ? 'border-[#BBDEC8] bg-[#EEF6F1] text-[#166534]'
+                      : 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
+                  "
                 >
                   Venta: {{ libro.stock_venta }}
                 </span>
-                <span class="rounded-full bg-slate-100 px-2 py-0.5 text-slate-500">
+                <span class="rounded-md border border-[#E7E2D8] bg-[#FAF8F5] px-2 py-0.5 text-[#57534E] tabular-nums">
                   Sala: {{ libro.stock_sala }}
                 </span>
               </div>
@@ -325,7 +354,7 @@ onMounted(() => {
                   libro.stock_venta <= 0 ||
                   cantidadEnCarrito(libro.id) >= libro.stock_venta
                 "
-                class="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+                class="rounded-md bg-[#1B4332] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#143326] disabled:cursor-not-allowed disabled:bg-[#F5F2EB] disabled:text-[#57534E]"
                 @click="agregarAlCarrito(libro)"
               >
                 {{ cantidadEnCarrito(libro.id) > 0 ? `Agregar (${cantidadEnCarrito(libro.id)})` : 'Agregar' }}
@@ -338,87 +367,90 @@ onMounted(() => {
       <!-- Carrito y cobro -->
       <aside class="lg:col-span-5">
         <div
-          class="sticky top-20 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-          :class="{ 'opacity-70': !cajaStore.tieneCajaAbierta }"
+          class="sticky top-20 rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-5"
+          :class="{ 'opacity-75': !cajaStore.tieneCajaAbierta }"
         >
-          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h2 class="text-base font-bold text-slate-900">Carrito de venta</h2>
+          <div class="flex items-center justify-between border-b border-[#E7E2D8] pb-3">
+            <div class="flex items-center gap-2">
+              <ShoppingBag class="h-4 w-4 text-[#1B4332]" :stroke-width="1.75" aria-hidden="true" />
+              <h2 class="font-serif text-lg font-semibold text-[#1C1917]">Carrito de venta</h2>
+            </div>
             <button
               v-if="carrito.length > 0"
               type="button"
-              class="text-xs font-medium text-rose-600 hover:text-rose-800"
+              class="text-xs font-medium text-[#991B1B] hover:underline"
               @click="vaciarCarrito"
             >
               Vaciar
             </button>
           </div>
 
-          <div v-if="errorVenta" role="alert" class="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+          <div v-if="errorVenta" role="alert" class="mt-3 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]">
             {{ errorVenta }}
           </div>
 
-          <div v-if="carrito.length === 0" class="py-10 text-center text-sm text-slate-500">
+          <div v-if="carrito.length === 0" class="py-10 text-center text-sm text-[#57534E]">
             Agrega libros desde el listado para armar una venta.
           </div>
 
-          <div v-else class="mt-4 space-y-3">
-            <div class="max-h-72 space-y-2.5 overflow-y-auto pr-1">
+          <div v-else class="mt-4 space-y-3.5">
+            <div class="max-h-72 space-y-2 overflow-y-auto pr-1">
               <div
                 v-for="item in carrito"
                 :key="item.libro.id"
-                class="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5"
+                class="flex items-center justify-between gap-2 rounded-md border border-[#E7E2D8] bg-[#FAF8F5] p-2.5"
               >
                 <div class="min-w-0 flex-1">
-                  <p class="truncate text-xs font-bold text-slate-900">{{ item.libro.titulo }}</p>
-                  <p class="text-[11px] text-slate-500">
+                  <p class="truncate text-xs font-bold text-[#1C1917]">{{ item.libro.titulo }}</p>
+                  <p class="text-[11px] text-[#57534E] tabular-nums">
                     {{ formatearBs(item.libro.precio_venta) }} c/u · Disp: {{ item.libro.stock_venta }}
                   </p>
                 </div>
 
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1">
                   <button
                     type="button"
                     aria-label="Disminuir cantidad"
-                    class="h-7 w-7 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-700 hover:bg-slate-100"
+                    class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#E7E2D8] bg-[#FFFFFF] text-[#1C1917] hover:bg-[#F5F2EB]"
                     @click="cambiarCantidad(item.libro.id, -1)"
                   >
-                    -
+                    <Minus class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
                   </button>
-                  <span class="w-6 text-center text-xs font-bold text-slate-900">{{ item.cantidad }}</span>
+                  <span class="w-6 text-center text-xs font-bold text-[#1C1917] tabular-nums">{{ item.cantidad }}</span>
                   <button
                     type="button"
                     aria-label="Aumentar cantidad"
                     :disabled="item.cantidad >= item.libro.stock_venta"
-                    class="h-7 w-7 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                    class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#E7E2D8] bg-[#FFFFFF] text-[#1C1917] hover:bg-[#F5F2EB] disabled:opacity-40"
                     @click="cambiarCantidad(item.libro.id, 1)"
                   >
-                    +
+                    <Plus class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     aria-label="Quitar libro"
-                    class="ml-1 text-xs text-rose-600 hover:text-rose-800"
+                    class="ml-1 inline-flex h-7 w-7 items-center justify-center rounded-md text-[#991B1B] hover:bg-[#FEF2F2]"
                     @click="quitarDelCarrito(item.libro.id)"
                   >
-                    &times;
+                    <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
                   </button>
                 </div>
               </div>
             </div>
 
-            <fieldset class="border-t border-slate-100 pt-3">
-              <legend class="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <fieldset class="border-t border-[#E7E2D8] pt-3">
+              <legend class="text-xs font-semibold uppercase tracking-wider text-[#57534E]">
                 Método de pago
               </legend>
               <div class="mt-2 grid grid-cols-2 gap-2">
                 <label
                   v-for="m in METODOS_PAGO"
                   :key="m.value"
-                  class="flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition"
+                  class="flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-xs font-medium transition"
                   :class="
                     metodoPago === m.value
-                      ? 'border-indigo-500 bg-indigo-50 text-indigo-800'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      ? 'border-[#1B4332] bg-[#EEF6F1] font-semibold text-[#1B4332]'
+                      : 'border-[#E7E2D8] bg-[#FFFFFF] text-[#1C1917] hover:bg-[#F5F2EB]'
                   "
                 >
                   <input
@@ -426,7 +458,7 @@ onMounted(() => {
                     type="radio"
                     name="metodo_pago"
                     :value="m.value"
-                    class="text-indigo-600"
+                    class="accent-[#1B4332]"
                   />
                   <span>{{ m.label }}</span>
                 </label>
@@ -434,7 +466,7 @@ onMounted(() => {
             </fieldset>
 
             <div>
-              <label for="pos-cliente-id" class="mb-1 block text-xs font-medium text-slate-600">
+              <label for="pos-cliente-id" class="mb-1 block text-xs font-medium text-[#57534E]">
                 ID Cliente registrado (opcional)
               </label>
               <input
@@ -443,20 +475,20 @@ onMounted(() => {
                 type="number"
                 min="1"
                 placeholder="Dejar vacío para venta rápida"
-                class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-1.5 text-xs text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
               />
             </div>
 
-            <div class="border-t border-slate-200 pt-3">
-              <div class="flex items-center justify-between text-base font-bold text-slate-900">
-                <span>Total a cobrar</span>
-                <span class="text-xl text-indigo-700">{{ formatearBs(totalCarrito) }}</span>
+            <div class="border-t border-[#E7E2D8] pt-3">
+              <div class="flex items-baseline justify-between">
+                <span class="text-sm font-semibold text-[#1C1917]">Total a cobrar</span>
+                <span class="font-serif text-2xl font-semibold text-[#1B4332] tabular-nums">{{ formatearBs(totalCarrito) }}</span>
               </div>
 
               <button
                 type="button"
                 :disabled="!cajaStore.tieneCajaAbierta || procesandoVenta"
-                class="mt-3 w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                class="mt-3 w-full rounded-md bg-[#1B4332] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#143326] disabled:cursor-not-allowed disabled:bg-[#E7E2D8] disabled:text-[#57534E]"
                 @click="confirmarVenta"
               >
                 {{ procesandoVenta ? 'Procesando venta...' : `Confirmar venta (${formatearBs(totalCarrito)})` }}
@@ -468,53 +500,54 @@ onMounted(() => {
     </div>
 
     <!-- Historial reciente -->
-    <section class="rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
+    <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF]">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E2D8] px-5 py-3.5">
         <div>
-          <h2 id="tabla-ventas-titulo" class="text-base font-bold text-slate-900">Ventas recientes</h2>
-          <p class="text-xs text-slate-500">
+          <h2 id="tabla-ventas-titulo" class="font-serif text-lg font-semibold text-[#1C1917]">Ventas recientes</h2>
+          <p class="text-xs text-[#57534E]">
             {{ authStore.esCajero ? 'Mostrando únicamente tus ventas registradas.' : 'Historial global de ventas.' }}
           </p>
         </div>
         <button
           type="button"
-          class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          class="inline-flex items-center gap-1.5 rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#1C1917] hover:bg-[#F5F2EB]"
           @click="cargarVentasRecientes"
         >
-          Refrescar
+          <RefreshCw class="h-3.5 w-3.5 text-[#57534E]" :stroke-width="1.75" aria-hidden="true" />
+          <span>Refrescar</span>
         </button>
       </div>
 
       <div tabindex="0" role="region" aria-labelledby="tabla-ventas-titulo" class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-slate-200 text-sm">
-          <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <table class="min-w-full divide-y divide-[#E7E2D8] text-sm">
+          <thead class="border-b border-[#E7E2D8] bg-[#FAF8F5] text-left text-xs font-semibold uppercase tracking-wider text-[#57534E]">
             <tr>
-              <th class="px-4 py-3">Venta</th>
-              <th class="px-4 py-3">Fecha</th>
-              <th class="px-4 py-3">Cajero</th>
-              <th class="px-4 py-3">Método</th>
-              <th class="px-4 py-3">Ítems</th>
-              <th class="px-4 py-3 text-right">Total</th>
+              <th scope="col" class="px-4 py-2.5">Venta</th>
+              <th scope="col" class="px-4 py-2.5">Fecha</th>
+              <th scope="col" class="px-4 py-2.5">Cajero</th>
+              <th scope="col" class="px-4 py-2.5">Método</th>
+              <th scope="col" class="px-4 py-2.5">Ítems</th>
+              <th scope="col" class="px-4 py-2.5 text-right">Total</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-100 bg-white">
+          <tbody class="divide-y divide-[#E7E2D8] bg-[#FFFFFF]">
             <tr v-if="cargandoVentas">
-              <td colspan="6" class="px-4 py-6 text-center text-slate-500">Cargando historial...</td>
+              <td colspan="6" class="px-4 py-6 text-center text-[#57534E]">Cargando historial...</td>
             </tr>
             <tr v-else-if="ventasRecientes.length === 0">
-              <td colspan="6" class="px-4 py-6 text-center text-slate-500">No hay ventas registradas aún.</td>
+              <td colspan="6" class="px-4 py-6 text-center text-[#57534E]">No hay ventas registradas aún.</td>
             </tr>
-            <tr v-for="venta in ventasRecientes" :key="venta.id" class="hover:bg-slate-50/70">
-              <td class="whitespace-nowrap px-4 py-3 font-semibold text-slate-900">#{{ venta.id }}</td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-600">{{ formatearFechaHora(venta.fecha) }}</td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-700">{{ venta.cajero?.nombre || '—' }}</td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-700">{{ etiquetaMetodoPago(venta.metodo_pago) }}</td>
-              <td class="px-4 py-3 text-xs text-slate-600">
+            <tr v-for="venta in ventasRecientes" :key="venta.id" class="transition-colors hover:bg-[#F5F2EB]">
+              <td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-bold text-[#1C1917] tabular-nums">#{{ venta.id }}</td>
+              <td class="whitespace-nowrap px-4 py-2.5 text-xs text-[#57534E] tabular-nums">{{ formatearFechaHora(venta.fecha) }}</td>
+              <td class="whitespace-nowrap px-4 py-2.5 text-xs text-[#1C1917]">{{ venta.cajero?.nombre || '—' }}</td>
+              <td class="whitespace-nowrap px-4 py-2.5 text-xs text-[#57534E]">{{ etiquetaMetodoPago(venta.metodo_pago) }}</td>
+              <td class="px-4 py-2.5 text-xs text-[#57534E]">
                 <span v-for="(d, idx) in venta.detalles" :key="d.id">
-                  {{ d.cantidad }}x {{ d.libro?.titulo || `#${d.libro_id}` }}<span v-if="idx < venta.detalles.length - 1">, </span>
+                  <span class="font-semibold text-[#1C1917] tabular-nums">{{ d.cantidad }}x</span> {{ d.libro?.titulo || `#${d.libro_id}` }}<span v-if="idx < venta.detalles.length - 1">, </span>
                 </span>
               </td>
-              <td class="whitespace-nowrap px-4 py-3 text-right font-bold text-slate-900">{{ formatearBs(venta.total) }}</td>
+              <td class="whitespace-nowrap px-4 py-2.5 text-right font-bold text-[#1C1917] tabular-nums">{{ formatearBs(venta.total) }}</td>
             </tr>
           </tbody>
         </table>

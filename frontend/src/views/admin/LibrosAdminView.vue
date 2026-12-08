@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { AlertCircle, CheckCircle2, Pencil, Plus, Search, Trash2, X } from 'lucide-vue-next'
 import api, { extraerMensajeError } from '../../services/api'
 import { formatearBs } from '../../utils/format'
 
@@ -173,54 +174,66 @@ onMounted(() => {
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E2D8] pb-4">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900">Administración de Libros</h1>
-        <p class="text-sm text-slate-600">
-          Gestión completa de catálogo, precios de venta, <code class="rounded bg-slate-100 px-1 text-xs">stock_venta</code> y
-          <code class="rounded bg-slate-100 px-1 text-xs">stock_sala</code>.
+        <h1 class="font-serif text-2xl font-semibold tracking-tight text-[#1C1917] sm:text-3xl">
+          Administración de Libros
+        </h1>
+        <p class="mt-1 text-sm text-[#57534E]">
+          Gestión completa de catálogo, precios de venta, <code class="rounded bg-[#F5F2EB] px-1.5 py-0.5 font-mono text-xs text-[#1C1917]">stock_venta</code> y
+          <code class="rounded bg-[#F5F2EB] px-1.5 py-0.5 font-mono text-xs text-[#1C1917]">stock_sala</code>.
         </p>
       </div>
 
       <button
         type="button"
-        class="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+        class="inline-flex items-center gap-1.5 rounded-md bg-[#1B4332] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#143326]"
         @click="abrirModalCrear"
       >
-        + Nuevo libro
+        <Plus class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+        <span>Nuevo libro</span>
       </button>
     </div>
 
-    <div v-if="errorGeneral" role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-      {{ errorGeneral }}
+    <div v-if="errorGeneral" role="alert" class="flex items-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#991B1B]">
+      <AlertCircle class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+      <span>{{ errorGeneral }}</span>
     </div>
 
-    <div v-if="mensajeExito" role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-      {{ mensajeExito }}
+    <div v-if="mensajeExito" role="status" class="flex items-center gap-2 rounded-md border border-[#BBDEC8] bg-[#EEF6F1] px-4 py-3 text-sm text-[#166534]">
+      <CheckCircle2 class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+      <span>{{ mensajeExito }}</span>
     </div>
 
-    <search class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <section role="search" aria-label="Buscar en inventario" class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
       <div class="grid gap-3 sm:grid-cols-3">
         <div class="sm:col-span-2">
-          <label for="admin-libros-q" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <label for="admin-libros-q" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
             Buscar en inventario
           </label>
-          <input
-            id="admin-libros-q"
-            v-model="busqueda"
-            type="search"
-            placeholder="Título, autor o ISBN..."
-            class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-          />
+          <div class="relative">
+            <Search
+              class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#57534E]"
+              :stroke-width="1.75"
+              aria-hidden="true"
+            />
+            <input
+              id="admin-libros-q"
+              v-model="busqueda"
+              type="search"
+              placeholder="Título, autor o ISBN..."
+              class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] py-2 pl-9 pr-3.5 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
+            />
+          </div>
         </div>
         <div>
-          <label for="admin-libros-cat" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <label for="admin-libros-cat" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
             Categoría
           </label>
           <select
             id="admin-libros-cat"
             v-model="categoriaFiltro"
-            class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+            class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
           >
             <option value="">Todas</option>
             <option v-for="cat in categoriasDisponibles" :key="cat" :value="cat">
@@ -229,78 +242,80 @@ onMounted(() => {
           </select>
         </div>
       </div>
-    </search>
+    </section>
 
-    <section class="rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-        <h2 id="tabla-admin-libros-titulo" class="text-base font-bold text-slate-900">
+    <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF]">
+      <div class="flex items-center justify-between border-b border-[#E7E2D8] px-5 py-3.5">
+        <h2 id="tabla-admin-libros-titulo" class="font-serif text-lg font-semibold text-[#1C1917]">
           Inventario registrado
         </h2>
-        <span class="text-xs text-slate-500">{{ librosFiltrados.length }} títulos</span>
+        <span class="text-xs font-medium text-[#57534E] tabular-nums">{{ librosFiltrados.length }} títulos</span>
       </div>
 
       <div tabindex="0" role="region" aria-labelledby="tabla-admin-libros-titulo" class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-slate-200 text-sm">
-          <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <table class="min-w-full divide-y divide-[#E7E2D8] text-sm">
+          <thead class="border-b border-[#E7E2D8] bg-[#FAF8F5] text-left text-xs font-semibold uppercase tracking-wider text-[#57534E]">
             <tr>
-              <th class="px-4 py-3">ISBN</th>
-              <th class="px-4 py-3">Título y Autor</th>
-              <th class="px-4 py-3">Categoría</th>
-              <th class="px-4 py-3 text-right">Precio</th>
-              <th class="px-4 py-3 text-center">Stock Venta</th>
-              <th class="px-4 py-3 text-center">Stock Sala</th>
-              <th class="px-4 py-3 text-right">Acciones</th>
+              <th scope="col" class="px-4 py-2.5">ISBN</th>
+              <th scope="col" class="px-4 py-2.5">Título y Autor</th>
+              <th scope="col" class="px-4 py-2.5">Categoría</th>
+              <th scope="col" class="px-4 py-2.5 text-right">Precio</th>
+              <th scope="col" class="px-4 py-2.5 text-center">Stock Venta</th>
+              <th scope="col" class="px-4 py-2.5 text-center">Stock Sala</th>
+              <th scope="col" class="px-4 py-2.5 text-right">Acciones</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-100 bg-white">
+          <tbody class="divide-y divide-[#E7E2D8] bg-[#FFFFFF]">
             <tr v-if="cargando">
-              <td colspan="7" class="px-4 py-8 text-center text-slate-500">Cargando libros...</td>
+              <td colspan="7" class="px-4 py-8 text-center text-[#57534E]">Cargando libros...</td>
             </tr>
             <tr v-else-if="librosFiltrados.length === 0">
-              <td colspan="7" class="px-4 py-8 text-center text-slate-500">No hay libros para mostrar.</td>
+              <td colspan="7" class="px-4 py-8 text-center text-[#57534E]">No hay libros para mostrar.</td>
             </tr>
-            <tr v-for="libro in librosFiltrados" :key="libro.id" class="hover:bg-slate-50/70">
-              <td class="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-600">{{ libro.isbn }}</td>
-              <td class="px-4 py-3">
-                <p class="font-semibold text-slate-900">{{ libro.titulo }}</p>
-                <p class="text-xs text-slate-500">{{ libro.autor }}</p>
+            <tr v-for="libro in librosFiltrados" :key="libro.id" class="transition-colors hover:bg-[#F5F2EB]">
+              <td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs text-[#57534E] tabular-nums">{{ libro.isbn }}</td>
+              <td class="px-4 py-2.5">
+                <p class="font-semibold text-[#1C1917]">{{ libro.titulo }}</p>
+                <p class="text-xs text-[#57534E]">{{ libro.autor }}</p>
               </td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-700">{{ libro.categoria }}</td>
-              <td class="whitespace-nowrap px-4 py-3 text-right font-bold text-slate-900">
+              <td class="whitespace-nowrap px-4 py-2.5 text-xs text-[#57534E]">{{ libro.categoria }}</td>
+              <td class="whitespace-nowrap px-4 py-2.5 text-right font-bold text-[#1C1917] tabular-nums">
                 {{ formatearBs(libro.precio_venta) }}
               </td>
-              <td class="whitespace-nowrap px-4 py-3 text-center">
+              <td class="whitespace-nowrap px-4 py-2.5 text-center">
                 <span
-                  class="rounded-full px-2.5 py-0.5 text-xs font-bold"
+                  class="rounded-md border px-2 py-0.5 text-xs font-semibold tabular-nums"
                   :class="
                     libro.stock_venta <= 5
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-emerald-100 text-emerald-800'
+                      ? 'border-[#FDE68A] bg-[#FEF3C7] text-[#B45309]'
+                      : 'border-[#BBDEC8] bg-[#EEF6F1] text-[#166534]'
                   "
                 >
                   {{ libro.stock_venta }}
                 </span>
               </td>
-              <td class="whitespace-nowrap px-4 py-3 text-center">
-                <span class="rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-bold text-sky-800">
+              <td class="whitespace-nowrap px-4 py-2.5 text-center">
+                <span class="rounded-md border border-[#E7E2D8] bg-[#FAF8F5] px-2 py-0.5 text-xs font-semibold text-[#1C1917] tabular-nums">
                   {{ libro.stock_sala }}
                 </span>
               </td>
-              <td class="whitespace-nowrap px-4 py-3 text-right">
+              <td class="whitespace-nowrap px-4 py-2.5 text-right">
                 <div class="inline-flex gap-1.5">
                   <button
                     type="button"
-                    class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    class="inline-flex items-center gap-1 rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#1C1917] hover:bg-[#F5F2EB]"
                     @click="abrirModalEditar(libro)"
                   >
-                    Editar
+                    <Pencil class="h-3.5 w-3.5 text-[#57534E]" :stroke-width="1.75" aria-hidden="true" />
+                    <span>Editar</span>
                   </button>
                   <button
                     type="button"
-                    class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                    class="inline-flex items-center gap-1 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-xs font-medium text-[#991B1B] hover:bg-[#FEE2E2]"
                     @click="abrirConfirmacionEliminar(libro)"
                   >
-                    Eliminar
+                    <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+                    <span>Eliminar</span>
                   </button>
                 </div>
               </td>
@@ -314,30 +329,30 @@ onMounted(() => {
     <dialog
       ref="dialogFormRef"
       aria-labelledby="dialog-libro-titulo"
-      class="w-full max-w-xl rounded-2xl border border-slate-200 p-6 shadow-2xl"
+      class="w-full max-w-xl rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-6 text-[#1C1917]"
     >
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h1 id="dialog-libro-titulo" class="text-lg font-bold text-slate-900">
+      <div class="flex items-center justify-between border-b border-[#E7E2D8] pb-3">
+        <h1 id="dialog-libro-titulo" class="font-serif text-xl font-semibold text-[#1C1917]">
           {{ modoEdicion ? 'Editar libro' : 'Registrar nuevo libro' }}
         </h1>
         <button
           type="button"
-          class="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
+          class="rounded-md p-1.5 text-[#57534E] hover:bg-[#F5F2EB] hover:text-[#1C1917]"
           aria-label="Cerrar"
           @click="cerrarModalForm"
         >
-          &times;
+          <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
         </button>
       </div>
 
-      <div v-if="errorModal" role="alert" class="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+      <div v-if="errorModal" role="alert" class="mt-3 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]">
         {{ errorModal }}
       </div>
 
       <form class="mt-4 space-y-3.5" @submit.prevent="guardarLibro">
         <div class="grid gap-3 sm:grid-cols-2">
           <div>
-            <label for="libro-isbn" class="mb-1 block text-xs font-semibold text-slate-700">ISBN</label>
+            <label for="libro-isbn" class="mb-1 block text-xs font-semibold text-[#1C1917]">ISBN</label>
             <input
               id="libro-isbn"
               v-model="form.isbn"
@@ -345,11 +360,11 @@ onMounted(() => {
               maxlength="30"
               required
               autofocus
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 font-mono text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
             />
           </div>
           <div>
-            <label for="libro-categoria" class="mb-1 block text-xs font-semibold text-slate-700">Categoría</label>
+            <label for="libro-categoria" class="mb-1 block text-xs font-semibold text-[#1C1917]">Categoría</label>
             <input
               id="libro-categoria"
               v-model="form.categoria"
@@ -357,7 +372,7 @@ onMounted(() => {
               type="text"
               maxlength="100"
               required
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
             />
             <datalist id="categorias-libro-list">
               <option v-for="cat in categoriasDisponibles" :key="cat" :value="cat" />
@@ -366,42 +381,42 @@ onMounted(() => {
         </div>
 
         <div>
-          <label for="libro-titulo" class="mb-1 block text-xs font-semibold text-slate-700">Título</label>
+          <label for="libro-titulo" class="mb-1 block text-xs font-semibold text-[#1C1917]">Título</label>
           <input
             id="libro-titulo"
             v-model="form.titulo"
             type="text"
             maxlength="200"
             required
-            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+            class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
           />
         </div>
 
         <div>
-          <label for="libro-autor" class="mb-1 block text-xs font-semibold text-slate-700">Autor</label>
+          <label for="libro-autor" class="mb-1 block text-xs font-semibold text-[#1C1917]">Autor</label>
           <input
             id="libro-autor"
             v-model="form.autor"
             type="text"
             maxlength="150"
             required
-            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+            class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
           />
         </div>
 
         <div>
-          <label for="libro-desc" class="mb-1 block text-xs font-semibold text-slate-700">Descripción</label>
+          <label for="libro-desc" class="mb-1 block text-xs font-semibold text-[#1C1917]">Descripción</label>
           <textarea
             id="libro-desc"
             v-model="form.descripcion"
             rows="3"
-            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+            class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
           ></textarea>
         </div>
 
         <div class="grid gap-3 sm:grid-cols-3">
           <div>
-            <label for="libro-precio" class="mb-1 block text-xs font-semibold text-slate-700">Precio venta (Bs)</label>
+            <label for="libro-precio" class="mb-1 block text-xs font-semibold text-[#1C1917]">Precio venta (Bs)</label>
             <input
               id="libro-precio"
               v-model="form.precio_venta"
@@ -409,37 +424,37 @@ onMounted(() => {
               step="0.01"
               min="0"
               required
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
             />
           </div>
           <div>
-            <label for="libro-stock-venta" class="mb-1 block text-xs font-semibold text-slate-700">Stock venta</label>
+            <label for="libro-stock-venta" class="mb-1 block text-xs font-semibold text-[#1C1917]">Stock venta</label>
             <input
               id="libro-stock-venta"
               v-model="form.stock_venta"
               type="number"
               min="0"
               required
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
             />
           </div>
           <div>
-            <label for="libro-stock-sala" class="mb-1 block text-xs font-semibold text-slate-700">Stock sala</label>
+            <label for="libro-stock-sala" class="mb-1 block text-xs font-semibold text-[#1C1917]">Stock sala</label>
             <input
               id="libro-stock-sala"
               v-model="form.stock_sala"
               type="number"
               min="0"
               required
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
             />
           </div>
         </div>
 
-        <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
+        <div class="flex justify-end gap-2 border-t border-[#E7E2D8] pt-4">
           <button
             type="button"
-            class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-4 py-2 text-sm font-medium text-[#1C1917] hover:bg-[#F5F2EB]"
             @click="cerrarModalForm"
           >
             Cancelar
@@ -447,7 +462,7 @@ onMounted(() => {
           <button
             type="submit"
             :disabled="guardando"
-            class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+            class="rounded-md bg-[#1B4332] px-4 py-2 text-sm font-semibold text-white hover:bg-[#143326] disabled:opacity-60"
           >
             {{ guardando ? 'Guardando...' : modoEdicion ? 'Guardar cambios' : 'Crear libro' }}
           </button>
@@ -459,27 +474,27 @@ onMounted(() => {
     <dialog
       ref="dialogEliminarRef"
       aria-labelledby="dialog-eliminar-libro-titulo"
-      class="w-full max-w-md rounded-2xl border border-slate-200 p-6 shadow-2xl"
+      class="w-full max-w-md rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-6 text-[#1C1917]"
     >
-      <h1 id="dialog-eliminar-libro-titulo" class="text-lg font-bold text-slate-900">
+      <h1 id="dialog-eliminar-libro-titulo" class="font-serif text-xl font-semibold text-[#1C1917]">
         ¿Eliminar libro?
       </h1>
-      <p class="mt-2 text-sm text-slate-600">
-        Se eliminará <strong class="font-semibold text-slate-900">{{ libroAEliminar?.titulo }}</strong>.
+      <p class="mt-2 text-sm text-[#57534E]">
+        Se eliminará <strong class="font-semibold text-[#1C1917]">{{ libroAEliminar?.titulo }}</strong>.
         Si posee ventas o predicciones asociadas, el servidor bloqueará la eliminación.
       </p>
       <div class="mt-5 flex justify-end gap-2">
         <button
           type="button"
           autofocus
-          class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-4 py-2 text-sm font-medium text-[#1C1917] hover:bg-[#F5F2EB]"
           @click="cerrarModalEliminar"
         >
           Cancelar
         </button>
         <button
           type="button"
-          class="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700"
+          class="rounded-md bg-[#991B1B] px-4 py-2 text-sm font-semibold text-white hover:bg-[#7F1D1D]"
           @click="confirmarEliminar"
         >
           Eliminar

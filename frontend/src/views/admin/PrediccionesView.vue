@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { AlertCircle, CheckCircle2, Filter, TrendingUp } from 'lucide-vue-next'
 import api, { extraerMensajeError } from '../../services/api'
 import { formatearBs, formatearFechaHora, siguientePeriodoYYYYMM } from '../../utils/format'
 
@@ -34,9 +35,9 @@ function anchoBarraDemanda(demanda) {
 
 function claseConfianza(confianza) {
   const val = Number(confianza || 0)
-  if (val >= 80) return 'bg-emerald-500'
-  if (val >= 65) return 'bg-indigo-500'
-  return 'bg-amber-500'
+  if (val >= 80) return 'bg-[#166534]'
+  if (val >= 65) return 'bg-[#1B4332]'
+  return 'bg-[#B45309]'
 }
 
 async function cargarPredicciones() {
@@ -91,11 +92,13 @@ onMounted(() => {
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E2D8] pb-4">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900">Predicción de Demanda (IA)</h1>
-        <p class="text-sm text-slate-600">
-          Pronóstico mensual generado con <code class="rounded bg-slate-100 px-1 text-xs">scikit-learn</code> en FastAPI
+        <h1 class="font-serif text-2xl font-semibold tracking-tight text-[#1C1917] sm:text-3xl">
+          Predicción de Demanda (IA)
+        </h1>
+        <p class="mt-1 text-sm text-[#57534E]">
+          Pronóstico mensual generado con <code class="rounded bg-[#F5F2EB] px-1.5 py-0.5 font-mono text-xs text-[#1C1917]">scikit-learn</code> en FastAPI
           y persistido idempotente por libro y periodo.
         </p>
       </div>
@@ -103,15 +106,18 @@ onMounted(() => {
 
     <div class="grid gap-4 lg:grid-cols-12">
       <!-- Generar nuevo periodo -->
-      <section class="rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm lg:col-span-6">
-        <h2 class="text-base font-bold text-slate-900">Generar predicciones para un periodo</h2>
-        <p class="mt-0.5 text-xs text-slate-500">
+      <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-5 lg:col-span-6">
+        <div class="flex items-center gap-2">
+          <TrendingUp class="h-4 w-4 text-[#1B4332]" :stroke-width="1.75" aria-hidden="true" />
+          <h2 class="font-serif text-lg font-semibold text-[#1C1917]">Generar predicciones para un periodo</h2>
+        </div>
+        <p class="mt-0.5 text-xs text-[#57534E]">
           Ejecuta el modelo sobre el historial real de ventas y actualiza los registros del mes seleccionado.
         </p>
 
         <form class="mt-4 flex flex-wrap items-end gap-3" @submit.prevent="generarPredicciones">
           <div>
-            <label for="pred-periodo-objetivo" class="mb-1 block text-xs font-semibold text-slate-700">
+            <label for="pred-periodo-objetivo" class="mb-1 block text-xs font-semibold text-[#1C1917]">
               Periodo objetivo (YYYY-MM)
             </label>
             <input
@@ -119,13 +125,13 @@ onMounted(() => {
               v-model="periodoObjetivo"
               type="month"
               required
-              class="rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
             />
           </div>
           <button
             type="submit"
             :disabled="generando"
-            class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
+            class="rounded-md bg-[#1B4332] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#143326] disabled:opacity-60"
           >
             {{ generando ? 'Calculando con IA...' : 'Generar predicciones IA' }}
           </button>
@@ -133,34 +139,37 @@ onMounted(() => {
       </section>
 
       <!-- Filtrar periodo existente -->
-      <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-6">
-        <h2 class="text-base font-bold text-slate-900">Consultar predicciones guardadas</h2>
-        <p class="mt-0.5 text-xs text-slate-500">
+      <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-5 lg:col-span-6">
+        <div class="flex items-center gap-2">
+          <Filter class="h-4 w-4 text-[#57534E]" :stroke-width="1.75" aria-hidden="true" />
+          <h2 class="font-serif text-lg font-semibold text-[#1C1917]">Consultar predicciones guardadas</h2>
+        </div>
+        <p class="mt-0.5 text-xs text-[#57534E]">
           Filtra por un mes específico o deja el campo vacío para ver todo el histórico generado.
         </p>
 
         <form class="mt-4 flex flex-wrap items-end gap-3" @submit.prevent="cargarPredicciones">
           <div>
-            <label for="pred-filtro-periodo" class="mb-1 block text-xs font-semibold text-slate-700">
+            <label for="pred-filtro-periodo" class="mb-1 block text-xs font-semibold text-[#1C1917]">
               Filtrar periodo
             </label>
             <input
               id="pred-filtro-periodo"
               v-model="periodoFiltro"
               type="month"
-              class="rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
             />
           </div>
           <button
             type="submit"
             :disabled="cargando"
-            class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+            class="rounded-md bg-[#1C1917] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#1C1917]/90"
           >
             Filtrar
           </button>
           <button
             type="button"
-            class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm font-medium text-[#1C1917] hover:bg-[#F5F2EB]"
             @click="
               periodoFiltro = '';
               cargarPredicciones();
@@ -172,112 +181,114 @@ onMounted(() => {
       </section>
     </div>
 
-    <div v-if="errorGeneral" role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-      {{ errorGeneral }}
+    <div v-if="errorGeneral" role="alert" class="flex items-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#991B1B]">
+      <AlertCircle class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+      <span>{{ errorGeneral }}</span>
     </div>
 
-    <div v-if="mensajeExito" role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-      {{ mensajeExito }}
+    <div v-if="mensajeExito" role="status" class="flex items-center gap-2 rounded-md border border-[#BBDEC8] bg-[#EEF6F1] px-4 py-3 text-sm text-[#166534]">
+      <CheckCircle2 class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+      <span>{{ mensajeExito }}</span>
     </div>
 
     <div class="grid gap-4 sm:grid-cols-3">
-      <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <p class="text-xs font-medium text-slate-500">Predicciones mostradas</p>
-        <p class="mt-1 text-2xl font-bold text-slate-900">{{ predicciones.length }}</p>
+      <div class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
+        <p class="text-xs font-semibold uppercase tracking-wider text-[#57534E]">Predicciones mostradas</p>
+        <p class="mt-1 font-serif text-2xl font-semibold text-[#1C1917] tabular-nums">{{ predicciones.length }}</p>
       </div>
-      <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <p class="text-xs font-medium text-slate-500">Demanda total estimada</p>
-        <p class="mt-1 text-2xl font-bold text-indigo-700">{{ totalUnidadesEstimadas }} unid.</p>
+      <div class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
+        <p class="text-xs font-semibold uppercase tracking-wider text-[#57534E]">Demanda total estimada</p>
+        <p class="mt-1 font-serif text-2xl font-semibold text-[#1B4332] tabular-nums">{{ totalUnidadesEstimadas }} unid.</p>
       </div>
-      <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 shadow-sm">
-        <p class="text-xs font-semibold text-amber-800">Títulos con reposición sugerida</p>
-        <p class="mt-1 text-2xl font-bold text-amber-950">{{ librosRequierenReposicion }}</p>
+      <div class="rounded-lg border border-[#FDE68A] bg-[#FEF3C7] p-4">
+        <p class="text-xs font-semibold uppercase tracking-wider text-[#B45309]">Títulos con reposición sugerida</p>
+        <p class="mt-1 font-serif text-2xl font-semibold text-[#1C1917] tabular-nums">{{ librosRequierenReposicion }}</p>
       </div>
     </div>
 
-    <section class="rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div class="border-b border-slate-100 px-5 py-4">
-        <h2 id="tabla-predicciones-titulo" class="text-base font-bold text-slate-900">
+    <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF]">
+      <div class="border-b border-[#E7E2D8] px-5 py-3.5">
+        <h2 id="tabla-predicciones-titulo" class="font-serif text-lg font-semibold text-[#1C1917]">
           Resultados de demanda estimada y confianza
         </h2>
       </div>
 
       <div tabindex="0" role="region" aria-labelledby="tabla-predicciones-titulo" class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-slate-200 text-sm">
-          <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <table class="min-w-full divide-y divide-[#E7E2D8] text-sm">
+          <thead class="border-b border-[#E7E2D8] bg-[#FAF8F5] text-left text-xs font-semibold uppercase tracking-wider text-[#57534E]">
             <tr>
-              <th class="px-4 py-3">Periodo</th>
-              <th class="px-4 py-3">Libro</th>
-              <th class="px-4 py-3">Stock Venta / Precio</th>
-              <th class="px-4 py-3">Demanda estimada</th>
-              <th class="px-4 py-3">Confianza</th>
-              <th class="px-4 py-3">Sugerencia</th>
-              <th class="px-4 py-3">Generado</th>
+              <th scope="col" class="px-4 py-2.5">Periodo</th>
+              <th scope="col" class="px-4 py-2.5">Libro</th>
+              <th scope="col" class="px-4 py-2.5">Stock Venta / Precio</th>
+              <th scope="col" class="px-4 py-2.5">Demanda estimada</th>
+              <th scope="col" class="px-4 py-2.5">Confianza</th>
+              <th scope="col" class="px-4 py-2.5">Sugerencia</th>
+              <th scope="col" class="px-4 py-2.5">Generado</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-100 bg-white">
+          <tbody class="divide-y divide-[#E7E2D8] bg-[#FFFFFF]">
             <tr v-if="cargando || generando">
-              <td colspan="7" class="px-4 py-8 text-center text-slate-500">
+              <td colspan="7" class="px-4 py-8 text-center text-[#57534E]">
                 {{ generando ? 'Entrenando y calculando predicciones...' : 'Cargando predicciones...' }}
               </td>
             </tr>
             <tr v-else-if="predicciones.length === 0">
-              <td colspan="7" class="px-4 py-8 text-center text-slate-500">
+              <td colspan="7" class="px-4 py-8 text-center text-[#57534E]">
                 No hay predicciones guardadas aún. Selecciona un periodo y presiona "Generar predicciones IA".
               </td>
             </tr>
-            <tr v-for="pred in predicciones" :key="pred.id" class="hover:bg-slate-50/70">
-              <td class="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-slate-800">
+            <tr v-for="pred in predicciones" :key="pred.id" class="transition-colors hover:bg-[#F5F2EB]">
+              <td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-bold text-[#1C1917] tabular-nums">
                 {{ pred.periodo }}
               </td>
-              <td class="px-4 py-3">
-                <p class="font-semibold text-slate-900">{{ pred.libro?.titulo || `Libro #${pred.libro_id}` }}</p>
-                <p class="text-xs text-slate-500">
+              <td class="px-4 py-2.5">
+                <p class="font-semibold text-[#1C1917]">{{ pred.libro?.titulo || `Libro #${pred.libro_id}` }}</p>
+                <p class="text-xs text-[#57534E]">
                   {{ pred.libro?.autor }} · {{ pred.libro?.categoria }}
                 </p>
               </td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
+              <td class="whitespace-nowrap px-4 py-2.5 text-xs text-[#1C1917] tabular-nums">
                 <span class="font-semibold">{{ pred.libro?.stock_venta ?? '—' }} unid.</span>
-                <span class="block text-slate-400">{{ formatearBs(pred.libro?.precio_venta) }}</span>
+                <span class="block text-[#57534E]">{{ formatearBs(pred.libro?.precio_venta) }}</span>
               </td>
-              <td class="min-w-[11rem] px-4 py-3">
-                <div class="flex items-center justify-between text-xs font-bold text-slate-900">
+              <td class="min-w-[11rem] px-4 py-2.5">
+                <div class="flex items-center justify-between text-xs font-bold text-[#1C1917] tabular-nums">
                   <span>{{ pred.demanda_estimada }} unid.</span>
                 </div>
-                <div class="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div class="mt-1.5 h-2 w-full overflow-hidden rounded-sm bg-[#F5F2EB]">
                   <div
-                    class="h-full rounded-full bg-indigo-600 transition-all"
+                    class="h-full rounded-sm bg-[#1B4332] transition-all"
                     :style="{ width: anchoBarraDemanda(pred.demanda_estimada) }"
                   ></div>
                 </div>
               </td>
-              <td class="min-w-[9rem] px-4 py-3">
-                <div class="flex items-center justify-between text-xs font-semibold text-slate-700">
+              <td class="min-w-[9rem] px-4 py-2.5">
+                <div class="flex items-center justify-between text-xs font-semibold text-[#1C1917] tabular-nums">
                   <span>{{ Number(pred.confianza).toFixed(2) }}%</span>
                 </div>
-                <div class="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div class="mt-1.5 h-2 w-full overflow-hidden rounded-sm bg-[#F5F2EB]">
                   <div
-                    class="h-full rounded-full transition-all"
+                    class="h-full rounded-sm transition-all"
                     :class="claseConfianza(pred.confianza)"
                     :style="{ width: `${Math.min(100, Math.max(0, Number(pred.confianza || 0)))}%` }"
                   ></div>
                 </div>
               </td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs">
+              <td class="whitespace-nowrap px-4 py-2.5 text-xs tabular-nums">
                 <span
                   v-if="pred.libro && pred.demanda_estimada > pred.libro.stock_venta"
-                  class="rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-800"
+                  class="rounded-md border border-[#FDE68A] bg-[#FEF3C7] px-2 py-0.5 font-semibold text-[#B45309]"
                 >
                   Reponer +{{ pred.demanda_estimada - pred.libro.stock_venta }}
                 </span>
                 <span
                   v-else
-                  class="rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700"
+                  class="rounded-md border border-[#BBDEC8] bg-[#EEF6F1] px-2 py-0.5 font-semibold text-[#166534]"
                 >
                   Stock cubierto
                 </span>
               </td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-500">
+              <td class="whitespace-nowrap px-4 py-2.5 text-xs text-[#57534E] tabular-nums">
                 {{ formatearFechaHora(pred.generado_en) }}
               </td>
             </tr>

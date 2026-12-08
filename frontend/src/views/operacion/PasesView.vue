@@ -1,6 +1,17 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import {
+  AlertCircle,
+  Ban,
+  CheckCircle2,
+  PauseCircle,
+  QrCode,
+  RefreshCw,
+  ShieldCheck,
+  Ticket,
+  XCircle,
+} from 'lucide-vue-next'
 import { useAuthStore } from '../../stores/authStore'
 import { useCajaStore } from '../../stores/cajaStore'
 import api, { extraerMensajeError } from '../../services/api'
@@ -180,62 +191,69 @@ onMounted(() => {
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E2D8] pb-4">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900">Pases de Sala de Lectura</h1>
-        <p class="text-sm text-slate-600">
+        <h1 class="font-serif text-2xl font-semibold tracking-tight text-[#1C1917] sm:text-3xl">
+          Pases de Sala de Lectura
+        </h1>
+        <p class="mt-1 text-sm text-[#57534E]">
           Emisión con tarifas fijas en servidor, control de ingreso, pausa temporal y cancelación.
         </p>
       </div>
 
       <div class="flex flex-wrap gap-2 text-xs">
-        <span class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700">
+        <span class="rounded-md border border-[#FDE68A] bg-[#FEF3C7] px-3 py-1.5 font-semibold text-[#B45309] tabular-nums">
           Por hora: Bs 10.00
         </span>
-        <span class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700">
+        <span class="rounded-md border border-[#FDE68A] bg-[#FEF3C7] px-3 py-1.5 font-semibold text-[#B45309] tabular-nums">
           Por día: Bs 35.00
         </span>
-        <span class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700">
+        <span class="rounded-md border border-[#FDE68A] bg-[#FEF3C7] px-3 py-1.5 font-semibold text-[#B45309] tabular-nums">
           Mensual: Bs 200.00
         </span>
       </div>
     </div>
 
-    <div v-if="errorGeneral" role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-      {{ errorGeneral }}
+    <div v-if="errorGeneral" role="alert" class="flex items-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#991B1B]">
+      <AlertCircle class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+      <span>{{ errorGeneral }}</span>
     </div>
 
-    <div v-if="mensajeExito" role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-      {{ mensajeExito }}
+    <div v-if="mensajeExito" role="status" class="flex items-center gap-2 rounded-md border border-[#BBDEC8] bg-[#EEF6F1] px-4 py-3 text-sm text-[#166534]">
+      <CheckCircle2 class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+      <span>{{ mensajeExito }}</span>
     </div>
 
     <div class="grid gap-6 lg:grid-cols-12">
       <!-- Emitir pase -->
-      <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-5">
-        <h2 class="text-base font-bold text-slate-900">Emitir nuevo pase</h2>
+      <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-5 lg:col-span-5">
+        <div class="flex items-center gap-2">
+          <Ticket class="h-4 w-4 text-[#B45309]" :stroke-width="1.75" aria-hidden="true" />
+          <h2 class="font-serif text-lg font-semibold text-[#1C1917]">Emitir nuevo pase</h2>
+        </div>
 
         <div
           v-if="!cajaStore.tieneCajaAbierta"
-          class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+          class="mt-3 rounded-md border border-[#FDE68A] bg-[#FEF3C7] p-3 text-xs text-[#1C1917]"
         >
           Requiere caja abierta para cobrar y emitir pases.
-          <RouterLink to="/caja" class="ml-1 font-bold underline">Abrir caja</RouterLink>
+          <RouterLink to="/caja" class="ml-1 font-bold text-[#B45309] underline">Abrir caja</RouterLink>
         </div>
 
         <form class="mt-4 space-y-4" @submit.prevent="emitirPase">
           <fieldset>
-            <legend class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <legend class="mb-2 text-xs font-semibold uppercase tracking-wider text-[#57534E]">
               Tipo de pase y tarifa fija
             </legend>
             <div class="space-y-2">
               <label
                 v-for="(info, clave) in TARIFAS_SALA"
                 :key="clave"
-                class="flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 text-sm transition"
+                class="flex cursor-pointer items-center justify-between rounded-md border px-3.5 py-2.5 text-sm transition"
                 :class="
                   formEmision.tipo === clave
-                    ? 'border-indigo-500 bg-indigo-50 text-indigo-950'
-                    : 'border-slate-200 hover:bg-slate-50'
+                    ? 'border-[#1B4332] bg-[#EEF6F1] text-[#1C1917]'
+                    : 'border-[#E7E2D8] bg-[#FFFFFF] hover:bg-[#F5F2EB]'
                 "
               >
                 <span class="flex items-center gap-2.5">
@@ -244,20 +262,20 @@ onMounted(() => {
                     type="radio"
                     name="tipo_pase"
                     :value="clave"
-                    class="text-indigo-600"
+                    class="accent-[#1B4332]"
                   />
                   <span>
-                    <span class="block font-semibold">{{ info.label }}</span>
-                    <span class="block text-[11px] text-slate-500">{{ info.descripcion }}</span>
+                    <span class="block font-semibold text-[#1C1917]">{{ info.label }}</span>
+                    <span class="block text-[11px] text-[#57534E]">{{ info.descripcion }}</span>
                   </span>
                 </span>
-                <span class="font-bold text-indigo-700">{{ formatearBs(info.precio) }}</span>
+                <span class="font-bold text-[#1B4332] tabular-nums">{{ formatearBs(info.precio) }}</span>
               </label>
             </div>
           </fieldset>
 
           <div v-if="formEmision.tipo === 'por_hora'">
-            <label for="pase-minutos" class="mb-1 block text-xs font-semibold text-slate-700">
+            <label for="pase-minutos" class="mb-1.5 block text-xs font-semibold text-[#1C1917]">
               Duración contratada (minutos)
             </label>
             <div class="flex flex-wrap gap-1.5 pb-2">
@@ -265,11 +283,11 @@ onMounted(() => {
                 v-for="m in [60, 120, 180, 240]"
                 :key="m"
                 type="button"
-                class="rounded-lg border px-2.5 py-1 text-xs font-medium"
+                class="rounded-md border px-2.5 py-1 text-xs font-medium tabular-nums transition"
                 :class="
                   Number(formEmision.minutos_totales) === m
-                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                    : 'border-slate-200 bg-white text-slate-700'
+                    ? 'border-[#1B4332] bg-[#1B4332] text-white'
+                    : 'border-[#E7E2D8] bg-[#FAF8F5] text-[#1C1917] hover:bg-[#F5F2EB]'
                 "
                 @click="formEmision.minutos_totales = m"
               >
@@ -282,13 +300,13 @@ onMounted(() => {
               type="number"
               min="1"
               required
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
             />
           </div>
 
           <div class="grid gap-3 sm:grid-cols-2">
             <div>
-              <label for="pase-visitante" class="mb-1 block text-xs font-semibold text-slate-700">
+              <label for="pase-visitante" class="mb-1 block text-xs font-semibold text-[#1C1917]">
                 Nombre del visitante
               </label>
               <input
@@ -297,12 +315,12 @@ onMounted(() => {
                 type="text"
                 maxlength="120"
                 placeholder="Ej. Valeria Rojas"
-                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
               />
             </div>
 
             <div>
-              <label for="pase-usuario-id" class="mb-1 block text-xs font-semibold text-slate-700">
+              <label for="pase-usuario-id" class="mb-1 block text-xs font-semibold text-[#1C1917]">
                 ID Usuario (opcional)
               </label>
               <input
@@ -311,19 +329,19 @@ onMounted(() => {
                 type="number"
                 min="1"
                 placeholder="Ej. 4"
-                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label for="pase-metodo" class="mb-1 block text-xs font-semibold text-slate-700">
+            <label for="pase-metodo" class="mb-1 block text-xs font-semibold text-[#1C1917]">
               Método de pago
             </label>
             <select
               id="pase-metodo"
               v-model="formEmision.metodo_pago"
-              class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
             >
               <option v-for="m in METODOS_PAGO" :key="m.value" :value="m.value">
                 {{ m.label }}
@@ -331,15 +349,15 @@ onMounted(() => {
             </select>
           </div>
 
-          <div class="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm">
-            <span class="font-medium text-slate-700">Tarifa calculada en servidor:</span>
-            <span class="text-base font-bold text-indigo-700">{{ formatearBs(tarifaEstimada) }}</span>
+          <div class="flex items-center justify-between rounded-md border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm">
+            <span class="font-medium text-[#57534E]">Tarifa calculada en servidor:</span>
+            <span class="font-serif text-lg font-semibold text-[#1B4332] tabular-nums">{{ formatearBs(tarifaEstimada) }}</span>
           </div>
 
           <button
             type="submit"
             :disabled="!cajaStore.tieneCajaAbierta || emitiendo"
-            class="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+            class="w-full rounded-md bg-[#1B4332] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#143326] disabled:cursor-not-allowed disabled:bg-[#E7E2D8] disabled:text-[#57534E]"
           >
             {{ emitiendo ? 'Emitiendo pase...' : 'Emitir pase y registrar cobro' }}
           </button>
@@ -347,13 +365,16 @@ onMounted(() => {
       </section>
 
       <!-- Panel de validación por código -->
-      <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-7">
-        <h2 class="text-base font-bold text-slate-900">Validación y control de acceso por código</h2>
-        <p class="mt-0.5 text-xs text-slate-500">
-          Ingresa o selecciona un código de pase (<code class="rounded bg-slate-100 px-1">PL-...</code>) para validar su ingreso, pausar salida temporal o cancelar.
+      <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-5 lg:col-span-7">
+        <div class="flex items-center gap-2">
+          <QrCode class="h-4 w-4 text-[#1B4332]" :stroke-width="1.75" aria-hidden="true" />
+          <h2 class="font-serif text-lg font-semibold text-[#1C1917]">Validación y control de acceso por código</h2>
+        </div>
+        <p class="mt-0.5 text-xs text-[#57534E]">
+          Escanea o ingresa un código de pase (<code class="rounded bg-[#F5F2EB] px-1 font-mono text-[#1C1917]">PL-...</code>) para validar ingreso, pausar salida temporal o cancelar.
         </p>
 
-        <search class="mt-4">
+        <div role="search" aria-label="Consultar código de pase" class="mt-4">
           <form class="flex flex-wrap gap-2" @submit.prevent="consultarPase()">
             <label for="pase-codigo-consulta" class="sr-only">Código de pase</label>
             <input
@@ -361,44 +382,49 @@ onMounted(() => {
               v-model="codigoConsulta"
               type="text"
               placeholder="Ej. PL-A1B2C3D4"
-              class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2 font-mono text-sm uppercase text-slate-900 focus:border-indigo-500 focus:outline-none"
+              class="flex-1 rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3.5 py-2 font-mono text-sm uppercase text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
             />
             <button
               type="submit"
               :disabled="!codigoConsulta.trim() || procesandoAccion"
-              class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
+              class="inline-flex items-center gap-1.5 rounded-md bg-[#1B4332] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#143326] disabled:opacity-50"
             >
-              Consultar
+              <QrCode class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+              <span>Consultar código</span>
             </button>
           </form>
-        </search>
+        </div>
 
         <div
           v-if="resultadoValidacion"
           role="status"
-          class="mt-4 rounded-xl border px-4 py-3 text-sm"
+          class="mt-4 flex items-start gap-2.5 rounded-md border px-4 py-3 text-sm"
           :class="
             resultadoValidacion.permitido
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-rose-200 bg-rose-50 text-rose-900'
+              ? 'border-[#BBDEC8] bg-[#EEF6F1] text-[#166534]'
+              : 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
           "
         >
-          <p class="font-bold">
-            {{ resultadoValidacion.permitido ? 'ACCESO PERMITIDO' : 'ACCESO DENEGADO' }}
-          </p>
-          <p class="text-xs sm:text-sm">{{ resultadoValidacion.mensaje }}</p>
+          <CheckCircle2 v-if="resultadoValidacion.permitido" class="mt-0.5 h-5 w-5 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+          <XCircle v-else class="mt-0.5 h-5 w-5 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+          <div>
+            <p class="font-bold tracking-wide">
+              {{ resultadoValidacion.permitido ? 'ACCESO PERMITIDO' : 'ACCESO DENEGADO' }}
+            </p>
+            <p class="text-xs sm:text-sm">{{ resultadoValidacion.mensaje }}</p>
+          </div>
         </div>
 
-        <div v-if="paseActual" class="mt-4 space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-          <div class="flex flex-wrap items-start justify-between gap-3">
+        <div v-if="paseActual" class="mt-4 space-y-4 rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] p-4">
+          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[#E7E2D8] pb-3">
             <div>
-              <p class="font-mono text-lg font-bold text-slate-900">{{ paseActual.codigo }}</p>
-              <p class="text-xs text-slate-600">
+              <p class="font-mono text-lg font-bold text-[#1C1917] tabular-nums">{{ paseActual.codigo }}</p>
+              <p class="text-xs text-[#57534E]">
                 {{ paseActual.usuario?.nombre || paseActual.nombre_visitante || 'Visitante sin nombre' }}
               </p>
             </div>
             <span
-              class="rounded-full border px-3 py-1 text-xs font-bold uppercase"
+              class="rounded-md border px-2.5 py-1 text-xs font-semibold uppercase"
               :class="claseEstadoPase(paseActual.estado)"
             >
               {{ paseActual.estado }}
@@ -406,33 +432,33 @@ onMounted(() => {
           </div>
 
           <dl class="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
-            <div class="rounded-xl bg-white p-3">
-              <dt class="text-slate-500">Tipo / Tarifa</dt>
-              <dd class="mt-0.5 font-bold text-slate-900">
+            <div class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] p-3">
+              <dt class="text-[#57534E]">Tipo / Tarifa</dt>
+              <dd class="mt-0.5 font-bold text-[#1C1917] tabular-nums">
                 {{ etiquetaTipoPase(paseActual.tipo) }} · {{ formatearBs(paseActual.tarifa) }}
               </dd>
             </div>
-            <div class="rounded-xl bg-white p-3">
-              <dt class="text-slate-500">Inicio vigencia</dt>
-              <dd class="mt-0.5 font-semibold text-slate-800">
+            <div class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] p-3">
+              <dt class="text-[#57534E]">Inicio vigencia</dt>
+              <dd class="mt-0.5 font-semibold text-[#1C1917] tabular-nums">
                 {{ formatearFechaHora(paseActual.fecha_inicio_vigencia) }}
               </dd>
             </div>
-            <div class="rounded-xl bg-white p-3">
-              <dt class="text-slate-500">Fin vigencia</dt>
-              <dd class="mt-0.5 font-semibold text-slate-800">
+            <div class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] p-3">
+              <dt class="text-[#57534E]">Fin vigencia</dt>
+              <dd class="mt-0.5 font-semibold text-[#1C1917] tabular-nums">
                 {{ formatearFechaHora(paseActual.fecha_fin_vigencia) }}
               </dd>
             </div>
-            <div v-if="paseActual.tipo === 'por_hora'" class="rounded-xl bg-white p-3">
-              <dt class="text-slate-500">Tiempo consumido</dt>
-              <dd class="mt-0.5 font-bold text-indigo-700">
+            <div v-if="paseActual.tipo === 'por_hora'" class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] p-3">
+              <dt class="text-[#57534E]">Tiempo consumido</dt>
+              <dd class="mt-0.5 font-bold text-[#B45309] tabular-nums">
                 {{ paseActual.minutos_consumidos }} / {{ paseActual.minutos_totales }} min
               </dd>
             </div>
-            <div class="rounded-xl bg-white p-3">
-              <dt class="text-slate-500">Última entrada</dt>
-              <dd class="mt-0.5 font-semibold text-slate-800">
+            <div class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] p-3">
+              <dt class="text-[#57534E]">Última entrada</dt>
+              <dd class="mt-0.5 font-semibold text-[#1C1917] tabular-nums">
                 {{ formatearFechaHora(paseActual.ultima_entrada_at) }}
               </dd>
             </div>
@@ -442,37 +468,40 @@ onMounted(() => {
             <button
               type="button"
               :disabled="procesandoAccion"
-              class="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+              class="inline-flex items-center gap-1.5 rounded-md bg-[#166534] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#14532D] disabled:opacity-50"
               @click="validarIngreso"
             >
-              Validar Ingreso
+              <ShieldCheck class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+              <span>Validar Ingreso</span>
             </button>
 
             <button
               v-if="paseActual.tipo === 'por_hora'"
               type="button"
               :disabled="procesandoAccion || paseActual.estado !== 'activo'"
-              class="rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-600 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+              class="inline-flex items-center gap-1.5 rounded-md bg-[#B45309] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#92400E] disabled:cursor-not-allowed disabled:bg-[#E7E2D8] disabled:text-[#57534E]"
               @click="pausarPase"
             >
-              Pausar salida
+              <PauseCircle class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+              <span>Pausar salida</span>
             </button>
 
             <button
               v-if="authStore.esGerente"
               type="button"
               :disabled="procesandoAccion || ['cancelado', 'expirado'].includes(paseActual.estado)"
-              class="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+              class="inline-flex items-center gap-1.5 rounded-md bg-[#991B1B] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#7F1D1D] disabled:cursor-not-allowed disabled:bg-[#E7E2D8] disabled:text-[#57534E]"
               @click="cancelarPase"
             >
-              Cancelar pase
+              <Ban class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+              <span>Cancelar pase</span>
             </button>
           </div>
         </div>
 
         <div
           v-else
-          class="mt-4 rounded-2xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500"
+          class="mt-4 rounded-lg border border-dashed border-[#E7E2D8] bg-[#FAF8F5] p-8 text-center text-sm text-[#57534E]"
         >
           Consulta un código o haz clic en un pase de la tabla inferior para operar sus transiciones.
         </div>
@@ -480,15 +509,15 @@ onMounted(() => {
     </div>
 
     <!-- Tabla de pases emitidos -->
-    <section class="rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-        <h2 id="tabla-pases-titulo" class="text-base font-bold text-slate-900">Pases emitidos</h2>
+    <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF]">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E2D8] px-5 py-3.5">
+        <h2 id="tabla-pases-titulo" class="font-serif text-lg font-semibold text-[#1C1917]">Pases emitidos</h2>
 
         <div class="flex flex-wrap items-center gap-2">
           <select
             v-model="filtrosLista.tipo"
             aria-label="Filtrar por tipo de pase"
-            class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700"
+            class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-1.5 text-xs text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
             @change="cargarPases"
           >
             <option value="">Todos los tipos</option>
@@ -500,7 +529,7 @@ onMounted(() => {
           <select
             v-model="filtrosLista.estado"
             aria-label="Filtrar por estado de pase"
-            class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700"
+            class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-1.5 text-xs text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
             @change="cargarPases"
           >
             <option value="">Todos los estados</option>
@@ -513,65 +542,66 @@ onMounted(() => {
 
           <button
             type="button"
-            class="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            class="inline-flex items-center gap-1.5 rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#1C1917] hover:bg-[#F5F2EB]"
             @click="cargarPases"
           >
-            Refrescar
+            <RefreshCw class="h-3.5 w-3.5 text-[#57534E]" :stroke-width="1.75" aria-hidden="true" />
+            <span>Refrescar</span>
           </button>
         </div>
       </div>
 
       <div tabindex="0" role="region" aria-labelledby="tabla-pases-titulo" class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-slate-200 text-sm">
-          <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <table class="min-w-full divide-y divide-[#E7E2D8] text-sm">
+          <thead class="border-b border-[#E7E2D8] bg-[#FAF8F5] text-left text-xs font-semibold uppercase tracking-wider text-[#57534E]">
             <tr>
-              <th class="px-4 py-3">Código</th>
-              <th class="px-4 py-3">Visitante / Usuario</th>
-              <th class="px-4 py-3">Tipo</th>
-              <th class="px-4 py-3">Tarifa</th>
-              <th class="px-4 py-3">Estado</th>
-              <th class="px-4 py-3">Consumo / Vigencia</th>
-              <th class="px-4 py-3 text-right">Acción</th>
+              <th scope="col" class="px-4 py-2.5">Código</th>
+              <th scope="col" class="px-4 py-2.5">Visitante / Usuario</th>
+              <th scope="col" class="px-4 py-2.5">Tipo</th>
+              <th scope="col" class="px-4 py-2.5 text-right">Tarifa</th>
+              <th scope="col" class="px-4 py-2.5">Estado</th>
+              <th scope="col" class="px-4 py-2.5">Consumo / Vigencia</th>
+              <th scope="col" class="px-4 py-2.5 text-right">Acción</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-100 bg-white">
+          <tbody class="divide-y divide-[#E7E2D8] bg-[#FFFFFF]">
             <tr v-if="cargandoPases">
-              <td colspan="7" class="px-4 py-6 text-center text-slate-500">Cargando pases...</td>
+              <td colspan="7" class="px-4 py-6 text-center text-[#57534E]">Cargando pases...</td>
             </tr>
             <tr v-else-if="pases.length === 0">
-              <td colspan="7" class="px-4 py-6 text-center text-slate-500">No hay pases registrados.</td>
+              <td colspan="7" class="px-4 py-6 text-center text-[#57534E]">No hay pases registrados.</td>
             </tr>
-            <tr v-for="pase in pases" :key="pase.id" class="hover:bg-slate-50/70">
-              <td class="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-slate-900">
+            <tr v-for="pase in pases" :key="pase.id" class="transition-colors hover:bg-[#F5F2EB]">
+              <td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-bold text-[#1C1917] tabular-nums">
                 {{ pase.codigo }}
               </td>
-              <td class="px-4 py-3 text-xs text-slate-700">
+              <td class="px-4 py-2.5 text-xs text-[#1C1917]">
                 {{ pase.usuario?.nombre || pase.nombre_visitante || 'Visitante' }}
               </td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
+              <td class="whitespace-nowrap px-4 py-2.5 text-xs text-[#57534E]">
                 {{ etiquetaTipoPase(pase.tipo) }}
               </td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-900">
+              <td class="whitespace-nowrap px-4 py-2.5 text-right text-xs font-semibold text-[#1C1917] tabular-nums">
                 {{ formatearBs(pase.tarifa) }}
               </td>
-              <td class="whitespace-nowrap px-4 py-3">
+              <td class="whitespace-nowrap px-4 py-2.5">
                 <span
-                  class="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase"
+                  class="rounded-md border px-2 py-0.5 text-[11px] font-semibold uppercase"
                   :class="claseEstadoPase(pase.estado)"
                 >
                   {{ pase.estado }}
                 </span>
               </td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
+              <td class="whitespace-nowrap px-4 py-2.5 text-xs text-[#57534E] tabular-nums">
                 <span v-if="pase.tipo === 'por_hora'">
                   {{ pase.minutos_consumidos }} / {{ pase.minutos_totales }} min ·
                 </span>
                 Vence {{ formatearFechaHora(pase.fecha_fin_vigencia) }}
               </td>
-              <td class="whitespace-nowrap px-4 py-3 text-right">
+              <td class="whitespace-nowrap px-4 py-2.5 text-right">
                 <button
                   type="button"
-                  class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                  class="rounded-md border border-[#E7E2D8] bg-[#FAF8F5] px-2.5 py-1 text-xs font-semibold text-[#1B4332] hover:bg-[#F5F2EB]"
                   @click="consultarPase(pase.codigo)"
                 >
                   Gestionar
