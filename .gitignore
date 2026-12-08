@@ -1,0 +1,36 @@
+# Variables de entorno y secretos
+.env
+.env.*
+!.env.example
+backend/.env
+frontend/.env
+ai-service/.env
+
+# Backend (Laravel)
+backend/vendor/
+backend/storage/*.key
+backend/storage/logs/*.log
+backend/bootstrap/cache/*.php
+backend/public/build/
+backend/public/hot
+backend/.phpunit.result.cache
+
+# Frontend (Vue 3 / Vite)
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/*.local
+
+# AI Service (Python / FastAPI)
+ai-service/.venv/
+ai-service/venv/
+ai-service/__pycache__/
+ai-service/**/__pycache__/
+ai-service/*.pyc
+ai-service/.pytest_cache/
+
+# Sistema operativo / IDEs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
