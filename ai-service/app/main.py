@@ -1,18 +1,53 @@
+from typing import Any
+
 from fastapi import FastAPI
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.config import settings
+from app.services.chatbot import answer_chat
+from app.services.predictor import predict_demand
 
 
-class Settings(BaseSettings):
-    app_name: str = "Biblioteca Patolandia AI Service"
-    database_url: str = "postgresql://postgres:postgres@127.0.0.1:5432/biblioteca_patolandia"
-    llm_provider: str = "gemini"
-    llm_api_key: str = ""
-    llm_model: str = "gemini-2.0-flash"
-
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+class PredictRequest(BaseModel):
+    periodo_objetivo: str | None = Field(
+        default=None,
+        pattern=r"^\d{4}-(0[1-9]|1[0-2])$",
+    )
 
 
-settings = Settings()
+class PrediccionItem(BaseModel):
+    libro_id: int
+    periodo: str
+    demanda_estimada: int = Field(ge=0)
+    confianza: float = Field(ge=50.0, le=98.0)
+
+
+class TarifasPayload(BaseModel):
+    por_hora: float | str | None = None
+    por_dia: float | str | None = None
+    mensual: float | str | None = None
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class ChatRequest(BaseModel):
+    mensaje: str = Field(min_length=1, max_length=1000)
+    tarifas: TarifasPayload | None = None
+
+
+class LibroRecomendado(BaseModel):
+    id: int
+    titulo: str
+    autor: str
+    precio_venta: str
+    stock_venta: int
+    stock_sala: int
+
+
+class ChatResponse(BaseModel):
+    respuesta: str
+    libros_recomendados: list[LibroRecomendado]
+
 
 app = FastAPI(
     title=settings.app_name,
@@ -27,3 +62,17 @@ def health() -> dict[str, str]:
         "status": "ok",
         "service": "ai-service",
     }
+
+
+@app.post("/predict", response_model=list[PrediccionItem])
+def predict(payload: PredictRequest | None = None) -> list[dict[str, Any]]:
+    """Predice demanda mensual por libro usando historial de ventas en PostgreSQL."""
+    periodo = payload.periodo_objetivo if payload else None
+    return predict_demand(periodo)
+
+
+@app.post("/chat", response_model=ChatResponse)
+def chat(payload: ChatRequest) -> dict[str, Any]:
+    """Responde consultas de catálogo y tarifas con SQL real y fallback determinístico."""
+    tarifas_dict = payload.tarifas.model_dump() if payload.tarifas else None
+    return answer_chat(payload.mensaje.strip(), tarifas_dict)

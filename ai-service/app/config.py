@@ -1,0 +1,19 @@
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    app_name: str = "Biblioteca Patolandia AI Service"
+    database_url: str = "postgresql://postgres:postgres@127.0.0.1:5432/biblioteca_patolandia"
+    llm_provider: str = "gemini"
+    llm_api_key: str = ""
+    llm_model: str = "gemini-2.0-flash"
+    llm_timeout_seconds: float = Field(default=8.0, gt=0.0, le=8.0)
+    tarifa_por_hora: float = 10.00
+    tarifa_por_dia: float = 35.00
+    tarifa_mensual: float = 200.00
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+
+settings = Settings()

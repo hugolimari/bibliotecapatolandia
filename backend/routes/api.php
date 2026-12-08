@@ -3,8 +3,10 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CajaController;
 use App\Http\Controllers\Api\CatalogoController;
+use App\Http\Controllers\Api\IAController;
 use App\Http\Controllers\Api\LibroController;
 use App\Http\Controllers\Api\PaseLecturaController;
+use App\Http\Controllers\Api\ReporteController;
 use App\Http\Controllers\Api\TurnoController;
 use App\Http\Controllers\Api\UsuarioController;
 use App\Http\Controllers\Api\VentaController;
@@ -16,9 +18,10 @@ Route::prefix('auth')->group(function (): void {
     Route::post('/login', [AuthController::class, 'login']);
 });
 
-// Catálogo público de libros
+// Catálogo público de libros y chatbot recomendador
 Route::get('/catalogo', [CatalogoController::class, 'index']);
 Route::get('/catalogo/{libro}', [CatalogoController::class, 'show']);
+Route::post('/ia/chat', [IAController::class, 'chat']);
 
 // Rutas protegidas por Sanctum
 Route::middleware('auth:sanctum')->group(function (): void {
@@ -60,5 +63,16 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::apiResource('usuarios', UsuarioController::class);
         Route::apiResource('turnos', TurnoController::class);
         Route::apiResource('libros', LibroController::class);
+
+        Route::prefix('reportes')->group(function (): void {
+            Route::get('/ventas', [ReporteController::class, 'ventas']);
+            Route::get('/inventario', [ReporteController::class, 'inventario']);
+            Route::get('/caja', [ReporteController::class, 'caja']);
+        });
+
+        Route::prefix('ia')->group(function (): void {
+            Route::get('/predicciones', [IAController::class, 'predicciones']);
+            Route::post('/predicciones/generar', [IAController::class, 'generarPredicciones']);
+        });
     });
 });
