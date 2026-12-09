@@ -4,6 +4,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     app_name: str = "Biblioteca Patolandia AI Service"
+    app_timezone: str = "America/La_Paz"
     database_url: str = "postgresql://postgres:postgres@127.0.0.1:5432/biblioteca"
     llm_provider: str = "gemini"
     llm_api_key: str = ""

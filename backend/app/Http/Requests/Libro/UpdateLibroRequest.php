@@ -32,9 +32,9 @@ class UpdateLibroRequest extends FormRequest
             'autor' => ['sometimes', 'string', 'max:150'],
             'categoria' => ['sometimes', 'string', 'max:100'],
             'descripcion' => ['nullable', 'string'],
-            'precio_venta' => ['sometimes', 'numeric', 'min:0'],
-            'stock_venta' => ['sometimes', 'integer', 'min:0'],
-            'stock_sala' => ['sometimes', 'integer', 'min:0'],
+            'precio_venta' => ['sometimes', 'numeric', 'min:0', 'max:99999999.99'],
+            'stock_venta' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
+            'stock_sala' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
         ];
     }
 }

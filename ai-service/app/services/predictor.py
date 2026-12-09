@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import datetime
 import math
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import numpy as np
 from sklearn.compose import ColumnTransformer
@@ -10,6 +11,7 @@ from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
+from app.config import settings
 from app.db import fetch_all_dicts
 
 
@@ -18,7 +20,10 @@ def resolve_target_period(periodo_objetivo: str | None) -> str:
     if periodo_objetivo and periodo_objetivo.strip():
         return periodo_objetivo.strip()
 
-    today = date.today()
+    try:
+        today = datetime.now(ZoneInfo(settings.app_timezone)).date()
+    except Exception:
+        today = datetime.now().date()
     if today.month == 12:
         return f"{today.year + 1:04d}-01"
     return f"{today.year:04d}-{today.month + 1:02d}"

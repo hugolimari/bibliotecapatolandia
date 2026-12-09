@@ -7,6 +7,7 @@ use App\Http\Requests\Venta\StoreVentaRequest;
 use App\Services\VentaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
 class VentaController extends Controller
@@ -17,9 +18,15 @@ class VentaController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $filtros = $request->validate([
+            'desde' => ['nullable', 'date'],
+            'hasta' => ['nullable', 'date', Rule::when($request->filled('desde'), ['after_or_equal:desde'])],
+            'cajero_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+
         $ventas = $this->ventaService->listar(
             $request->user(),
-            $request->only(['desde', 'hasta', 'cajero_id'])
+            $filtros
         );
 
         return response()->json($ventas);

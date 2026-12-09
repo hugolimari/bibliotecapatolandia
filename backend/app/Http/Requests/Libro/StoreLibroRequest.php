@@ -22,9 +22,9 @@ class StoreLibroRequest extends FormRequest
             'autor' => ['required', 'string', 'max:150'],
             'categoria' => ['required', 'string', 'max:100'],
             'descripcion' => ['nullable', 'string'],
-            'precio_venta' => ['required', 'numeric', 'min:0'],
-            'stock_venta' => ['sometimes', 'integer', 'min:0'],
-            'stock_sala' => ['sometimes', 'integer', 'min:0'],
+            'precio_venta' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
+            'stock_venta' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
+            'stock_sala' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
         ];
     }
 }

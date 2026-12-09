@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Caja;
 use App\Models\Turno;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -155,5 +157,35 @@ class UsuarioTurnoRbacTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1)
             ->assertJsonPath('0.empleado_id', $cajero1->id);
+    }
+
+    public function test_no_permite_eliminar_usuario_con_historial_y_rechaza_ids_y_filtros_invalidos(): void
+    {
+        $gerente = User::factory()->gerente()->create();
+        $cajero = User::factory()->cajero()->create();
+
+        Caja::create([
+            'empleado_id' => $cajero->id,
+            'fecha_apertura' => CarbonImmutable::now(),
+            'monto_inicial' => '100.00',
+            'abierta' => true,
+        ]);
+
+        Sanctum::actingAs($gerente);
+
+        $this->deleteJson("/api/usuarios/{$cajero->id}")
+            ->assertUnprocessable();
+        $this->assertDatabaseHas('users', ['id' => $cajero->id]);
+
+        // Rutas con ID no numérico devuelven 404 en lugar de error SQL 500
+        $this->getJson('/api/catalogo/abc')->assertNotFound();
+        $this->getJson('/api/usuarios/abc')->assertNotFound();
+        $this->getJson('/api/turnos/abc')->assertNotFound();
+        $this->getJson('/api/libros/abc')->assertNotFound();
+        $this->getJson('/api/cajas/abc/movimientos')->assertNotFound();
+
+        // Filtros inválidos devuelven 422
+        $this->getJson('/api/turnos?fecha=invalida')->assertUnprocessable();
+        $this->getJson('/api/ventas?desde=invalida')->assertUnprocessable();
     }
 }

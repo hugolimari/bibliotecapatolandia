@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\ReporteService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class ReporteController extends Controller
 {
@@ -17,7 +18,7 @@ class ReporteController extends Controller
     {
         $filtros = $request->validate([
             'desde' => ['nullable', 'date'],
-            'hasta' => ['nullable', 'date'],
+            'hasta' => ['nullable', 'date', Rule::when($request->filled('desde'), ['after_or_equal:desde'])],
         ]);
 
         return response()->json(
@@ -42,7 +43,7 @@ class ReporteController extends Controller
     {
         $filtros = $request->validate([
             'desde' => ['nullable', 'date'],
-            'hasta' => ['nullable', 'date'],
+            'hasta' => ['nullable', 'date', Rule::when($request->filled('desde'), ['after_or_equal:desde'])],
         ]);
 
         return response()->json(

@@ -1,8 +1,8 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
-import { AlertCircle, AlertTriangle, BarChart3, BookOpen, Wallet } from 'lucide-vue-next'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { AlertCircle, AlertTriangle, BarChart3, BookOpen, FileSpreadsheet, FileText, Wallet } from 'lucide-vue-next'
 import api, { extraerMensajeError } from '../../services/api'
-import { etiquetaMetodoPago, formatearBs, formatearFechaHora } from '../../utils/format'
+import { etiquetaMetodoPago, etiquetaOrigenMovimiento, formatearBs, formatearFechaHora } from '../../utils/format'
 
 const tabActiva = ref('ventas')
 const cargando = ref(false)
@@ -18,9 +18,52 @@ const reporteVentas = ref(null)
 const reporteInventario = ref(null)
 const reporteCaja = ref(null)
 
-async function cargarReporteActual() {
-  cargando.value = true
+const exportandoPdf = ref(false)
+const exportandoExcel = ref(false)
+
+const datosReporteActivo = computed(() => {
+  if (tabActiva.value === 'ventas') return reporteVentas.value
+  if (tabActiva.value === 'inventario') return reporteInventario.value
+  return reporteCaja.value
+})
+
+async function descargarPdf() {
+  if (!datosReporteActivo.value || exportandoPdf.value) return
+  exportandoPdf.value = true
   errorGeneral.value = ''
+  try {
+    const { exportarReportePdf } = await import('../../utils/exportarPdf')
+    exportarReportePdf(tabActiva.value, datosReporteActivo.value)
+  } catch (err) {
+    errorGeneral.value = extraerMensajeError(err, 'No se pudo generar el archivo PDF del reporte.')
+  } finally {
+    exportandoPdf.value = false
+  }
+}
+
+async function descargarExcel() {
+  if (!datosReporteActivo.value || exportandoExcel.value) return
+  exportandoExcel.value = true
+  errorGeneral.value = ''
+  try {
+    const { exportarReporteExcel } = await import('../../utils/exportarExcel')
+    await exportarReporteExcel(tabActiva.value, datosReporteActivo.value)
+  } catch (err) {
+    errorGeneral.value = extraerMensajeError(err, 'No se pudo generar el archivo Excel del reporte.')
+  } finally {
+    exportandoExcel.value = false
+  }
+}
+
+async function cargarReporteActual() {
+  errorGeneral.value = ''
+
+  if (tabActiva.value !== 'inventario' && filtrosFechas.desde && filtrosFechas.hasta && filtrosFechas.desde > filtrosFechas.hasta) {
+    errorGeneral.value = 'La fecha "Desde" no puede ser posterior a la fecha "Hasta".'
+    return
+  }
+
+  cargando.value = true
 
   try {
     if (tabActiva.value === 'ventas') {
@@ -107,8 +150,8 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- Barra de filtros -->
-    <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
+    <!-- Barra de filtros y exportación -->
+    <section class="flex flex-wrap items-end justify-between gap-4 rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-4">
       <form
         v-if="tabActiva !== 'inventario'"
         class="flex flex-wrap items-end gap-3"
@@ -174,6 +217,27 @@ onMounted(() => {
           Actualizar inventario
         </button>
       </form>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          :disabled="cargando || !datosReporteActivo || exportandoPdf"
+          class="inline-flex items-center gap-1.5 rounded-md border border-[#1C1917] bg-[#FFFFFF] px-3.5 py-2 text-sm font-semibold text-[#1C1917] transition hover:bg-[#F5F2EB] disabled:cursor-not-allowed disabled:opacity-50"
+          @click="descargarPdf"
+        >
+          <FileText class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <span>{{ exportandoPdf ? 'Generando PDF...' : 'Exportar PDF' }}</span>
+        </button>
+        <button
+          type="button"
+          :disabled="cargando || !datosReporteActivo || exportandoExcel"
+          class="inline-flex items-center gap-1.5 rounded-md border border-[#1B4332] bg-[#EEF6F1] px-3.5 py-2 text-sm font-semibold text-[#1B4332] transition hover:bg-[#DCECE2] disabled:cursor-not-allowed disabled:opacity-50"
+          @click="descargarExcel"
+        >
+          <FileSpreadsheet class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <span>{{ exportandoExcel ? 'Generando Excel...' : 'Exportar Excel' }}</span>
+        </button>
+      </div>
     </section>
 
     <div v-if="errorGeneral" role="alert" class="flex items-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#991B1B]">
@@ -257,6 +321,11 @@ onMounted(() => {
               </tr>
             </thead>
             <tbody class="divide-y divide-[#E7E2D8] bg-[#FFFFFF]">
+              <tr v-if="reporteVentas.top_libros.length === 0">
+                <td colspan="4" class="px-4 py-6 text-center text-[#57534E]">
+                  No hay libros vendidos en el período seleccionado.
+                </td>
+              </tr>
               <tr v-for="l in reporteVentas.top_libros" :key="l.libro_id" class="transition-colors hover:bg-[#F5F2EB]">
                 <td class="px-4 py-2.5">
                   <p class="font-semibold text-[#1C1917]">{{ l.titulo }}</p>
@@ -444,7 +513,7 @@ onMounted(() => {
               class="flex items-center justify-between rounded-md border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
             >
               <div>
-                <span class="font-semibold text-[#1C1917]">{{ o.origen_tipo }}</span>
+                <span class="font-semibold text-[#1C1917]">{{ etiquetaOrigenMovimiento(o.origen_tipo) }}</span>
                 <span class="ml-2 text-xs text-[#57534E] tabular-nums">({{ o.cantidad_movimientos }} mov.)</span>
               </div>
               <div class="text-right text-xs tabular-nums">

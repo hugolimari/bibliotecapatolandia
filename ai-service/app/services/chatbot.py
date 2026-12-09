@@ -103,8 +103,8 @@ SPANISH_STOPWORDS = {
 
 SHORT_ALLOWED_TOKENS = {"ia", "ml", "qr", "js", "go"}
 
-TRANSLATE_FROM = "áéíóúü"
-TRANSLATE_TO = "aeiouu"
+TRANSLATE_FROM = "áéíóúüñ"
+TRANSLATE_TO = "aeiouun"
 
 
 def _normalize_text(text: str) -> str:
@@ -141,14 +141,28 @@ def _format_money(value: Any) -> str:
 def search_books(mensaje: str) -> tuple[list[dict[str, Any]], list[str]]:
     """Consulta en PostgreSQL los libros coincidentes mediante ILIKE parametrizado."""
     keywords = extract_keywords(mensaje)
+    normalized_msg = _normalize_text(mensaje)
+    tokens_msg = set(re.findall(r"[a-z0-9]+", normalized_msg))
+    priorizar_sala = "sala" in tokens_msg
+    priorizar_venta = "venta" in tokens_msg or "comprar" in tokens_msg
 
     if not keywords:
+        if priorizar_sala and not priorizar_venta:
+            where_fallback = "stock_sala > 0"
+            order_fallback = "stock_sala DESC, id ASC"
+        elif priorizar_venta and not priorizar_sala:
+            where_fallback = "stock_venta > 0"
+            order_fallback = "stock_venta DESC, id ASC"
+        else:
+            where_fallback = "stock_venta > 0 OR stock_sala > 0"
+            order_fallback = "(stock_venta + stock_sala) DESC, id ASC"
+
         rows = fetch_all_dicts(
-            """
+            f"""
             SELECT id, titulo, autor, categoria, descripcion, precio_venta, stock_venta, stock_sala
             FROM libros
-            WHERE stock_venta > 0 OR stock_sala > 0
-            ORDER BY (stock_venta + stock_sala) DESC, id ASC
+            WHERE {where_fallback}
+            ORDER BY {order_fallback}
             LIMIT 5
             """
         )
@@ -165,6 +179,13 @@ def search_books(mensaje: str) -> tuple[list[dict[str, Any]], list[str]]:
     patterns = [f"%{kw}%" for kw in keywords]
     params = tuple(patterns + patterns)
 
+    if priorizar_sala and not priorizar_venta:
+        disponibilidad_order = "CASE WHEN stock_sala > 0 THEN 0 ELSE 1 END ASC"
+    elif priorizar_venta and not priorizar_sala:
+        disponibilidad_order = "CASE WHEN stock_venta > 0 THEN 0 ELSE 1 END ASC"
+    else:
+        disponibilidad_order = "CASE WHEN stock_venta > 0 OR stock_sala > 0 THEN 0 ELSE 1 END ASC"
+
     sql = f"""
         SELECT
             id,
@@ -180,7 +201,7 @@ def search_books(mensaje: str) -> tuple[list[dict[str, Any]], list[str]]:
         WHERE {' OR '.join(where_clauses)}
         ORDER BY
             match_score DESC,
-            CASE WHEN stock_venta > 0 OR stock_sala > 0 THEN 0 ELSE 1 END ASC,
+            {disponibilidad_order},
             (stock_venta + stock_sala) DESC,
             titulo ASC
         LIMIT 8

@@ -152,3 +152,37 @@ def test_chat_falls_back_on_llm_timeout(monkeypatch: pytest.MonkeyPatch) -> None
     assert "95.00 Bs" in body["respuesta"]
     assert body["libros_recomendados"][0]["stock_venta"] == 6
     assert body["libros_recomendados"][0]["stock_sala"] == 2
+
+
+def test_chat_normalizes_enie_and_filters_sala_for_stopwords_query(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "llm_api_key", "")
+    captured_queries: list[tuple[str, tuple | None]] = []
+
+    def fake_fetch(sql: str, params=None):
+        captured_queries.append((sql, params))
+        return [
+            {
+                "id": 4,
+                "titulo": "Diseño de Aplicaciones Intensivas en Datos",
+                "autor": "Martin Kleppmann",
+                "categoria": "Programación",
+                "descripcion": "Bases de datos.",
+                "precio_venta": Decimal("225.00"),
+                "stock_venta": 9,
+                "stock_sala": 3,
+            }
+        ]
+
+    monkeypatch.setattr("app.services.chatbot.fetch_all_dicts", fake_fetch)
+
+    res_enie = client.post("/chat", json={"mensaje": "Busco libros de diseño"})
+    assert res_enie.status_code == 200
+    sql_enie, params_enie = captured_queries[0]
+    assert "áéíóúüñ" in sql_enie
+    assert "aeiouun" in sql_enie
+    assert "%diseno%" in params_enie
+
+    res_sala = client.post("/chat", json={"mensaje": "Libros disponibles en sala"})
+    assert res_sala.status_code == 200
+    sql_sala, _ = captured_queries[1]
+    assert "WHERE stock_sala > 0" in sql_sala

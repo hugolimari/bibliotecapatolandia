@@ -20,7 +20,7 @@ Route::prefix('auth')->group(function (): void {
 
 // Catálogo público de libros y chatbot recomendador
 Route::get('/catalogo', [CatalogoController::class, 'index']);
-Route::get('/catalogo/{libro}', [CatalogoController::class, 'show']);
+Route::get('/catalogo/{libro}', [CatalogoController::class, 'show'])->whereNumber('libro');
 Route::post('/ia/chat', [IAController::class, 'chat']);
 
 // Rutas protegidas por Sanctum
@@ -37,9 +37,9 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::prefix('cajas')->group(function (): void {
             Route::get('/actual', [CajaController::class, 'actual']);
             Route::post('/abrir', [CajaController::class, 'abrir']);
-            Route::post('/{caja}/cerrar', [CajaController::class, 'cerrar']);
-            Route::get('/{caja}/movimientos', [CajaController::class, 'movimientos']);
-            Route::post('/{caja}/movimientos', [CajaController::class, 'registrarMovimiento']);
+            Route::post('/{caja}/cerrar', [CajaController::class, 'cerrar'])->whereNumber('caja');
+            Route::get('/{caja}/movimientos', [CajaController::class, 'movimientos'])->whereNumber('caja');
+            Route::post('/{caja}/movimientos', [CajaController::class, 'registrarMovimiento'])->whereNumber('caja');
         });
 
         Route::prefix('ventas')->group(function (): void {
@@ -60,9 +60,9 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
     // Administración exclusiva de gerencia
     Route::middleware('rol:gerente')->group(function (): void {
-        Route::apiResource('usuarios', UsuarioController::class);
-        Route::apiResource('turnos', TurnoController::class);
-        Route::apiResource('libros', LibroController::class);
+        Route::apiResource('usuarios', UsuarioController::class)->whereNumber('usuario');
+        Route::apiResource('turnos', TurnoController::class)->whereNumber('turno');
+        Route::apiResource('libros', LibroController::class)->whereNumber('libro');
 
         Route::prefix('reportes')->group(function (): void {
             Route::get('/ventas', [ReporteController::class, 'ventas']);

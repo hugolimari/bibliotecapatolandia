@@ -244,6 +244,33 @@ class PaseLecturaTest extends TestCase
             ->assertJsonPath('pase.estado', 'expirado');
     }
 
+    public function test_listado_de_pases_sincroniza_expiracion_perezosa(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-08 16:00:00'));
+
+        $cajero = User::factory()->cajero()->create();
+        Sanctum::actingAs($cajero);
+
+        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 50])->assertCreated();
+
+        $codigo = $this->postJson('/api/pases', [
+            'tipo' => 'por_dia',
+            'nombre_visitante' => 'Lector Listado',
+        ])->assertCreated()->json('codigo');
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-09 08:00:00'));
+
+        $this->getJson('/api/pases?estado=emitido')
+            ->assertOk()
+            ->assertJsonCount(0);
+
+        $this->getJson('/api/pases?estado=expirado')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.codigo', $codigo)
+            ->assertJsonPath('0.estado', 'expirado');
+    }
+
     public function test_pase_por_dia_y_mensual_no_se_pausan_y_cancelacion_es_exclusiva_de_gerente(): void
     {
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-08 09:00:00'));

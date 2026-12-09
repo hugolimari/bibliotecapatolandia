@@ -17,7 +17,7 @@ class CerrarCajaRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'monto_final_declarado' => ['required', 'numeric', 'min:0'],
+            'monto_final_declarado' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
         ];
     }
 }

@@ -30,6 +30,7 @@ const enlaces = computed(() => {
       { to: '/pos', label: 'POS Ventas', visible: true },
       { to: '/caja', label: 'Caja', visible: true },
       { to: '/pases', label: 'Pases Sala', visible: true },
+      { to: '/mis-turnos', label: 'Mis Turnos', visible: true },
     )
   }
 

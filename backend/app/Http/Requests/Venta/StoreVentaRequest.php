@@ -22,7 +22,7 @@ class StoreVentaRequest extends FormRequest
             'metodo_pago' => ['required', 'string', Rule::in(['efectivo', 'tarjeta', 'transferencia', 'qr'])],
             'items' => ['required', 'array', 'min:1'],
             'items.*.libro_id' => ['required', 'integer', 'distinct', 'exists:libros,id'],
-            'items.*.cantidad' => ['required', 'integer', 'min:1'],
+            'items.*.cantidad' => ['required', 'integer', 'min:1', 'max:10000'],
         ];
     }
 }

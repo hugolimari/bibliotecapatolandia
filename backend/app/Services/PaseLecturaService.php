@@ -16,13 +16,36 @@ use Symfony\Component\HttpFoundation\Response;
 class PaseLecturaService
 {
     /**
-     * Lista pases de lectura con filtros opcionales por estado y tipo.
+     * Lista pases de lectura evaluando expiración perezosa y aplicando filtros opcionales.
      *
      * @param  array{estado?: string|null, tipo?: string|null}  $filtros
      * @return Collection<int, PaseLectura>
      */
     public function listar(array $filtros = []): Collection
     {
+        $ahora = CarbonImmutable::now();
+
+        DB::transaction(function () use ($ahora): void {
+            $candidatos = PaseLectura::query()
+                ->whereIn('estado', ['emitido', 'activo', 'pausado'])
+                ->where(function ($query) use ($ahora): void {
+                    $query->where(function ($q) use ($ahora): void {
+                        $q->whereNotNull('fecha_fin_vigencia')
+                            ->where('fecha_fin_vigencia', '<', $ahora);
+                    })->orWhere(function ($q): void {
+                        $q->where('estado', 'activo')
+                            ->where('tipo', 'por_hora')
+                            ->whereNotNull('minutos_totales');
+                    });
+                })
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($candidatos as $pase) {
+                $this->sincronizarExpiracion($pase, $ahora);
+            }
+        });
+
         return PaseLectura::query()
             ->with('usuario:id,nombre,email')
             ->when(! empty($filtros['estado']), fn ($q) => $q->where('estado', $filtros['estado']))

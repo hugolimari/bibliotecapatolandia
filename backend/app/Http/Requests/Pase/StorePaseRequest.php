@@ -21,7 +21,7 @@ class StorePaseRequest extends FormRequest
             'tipo' => ['required', 'string', Rule::in(['por_hora', 'por_dia', 'mensual'])],
             'usuario_id' => ['nullable', 'integer', 'exists:users,id'],
             'nombre_visitante' => ['nullable', 'string', 'max:120'],
-            'minutos_totales' => ['nullable', 'integer', 'min:1', 'required_if:tipo,por_hora'],
+            'minutos_totales' => ['nullable', 'integer', 'min:1', 'max:1440', 'required_if:tipo,por_hora'],
             'metodo_pago' => ['sometimes', 'nullable', 'string', Rule::in(['efectivo', 'tarjeta', 'transferencia', 'qr'])],
         ];
     }

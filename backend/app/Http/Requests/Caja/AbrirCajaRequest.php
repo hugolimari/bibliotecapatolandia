@@ -17,7 +17,7 @@ class AbrirCajaRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'monto_inicial' => ['required', 'numeric', 'min:0'],
+            'monto_inicial' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
         ];
     }
 }

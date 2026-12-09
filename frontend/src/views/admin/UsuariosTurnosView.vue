@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-vue-next'
 import api, { extraerMensajeError } from '../../services/api'
-import { etiquetaRol, formatearFecha, normalizarHoraHM } from '../../utils/format'
+import { etiquetaRol, fechaHoyLocal, formatearFecha, normalizarHoraHM } from '../../utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -40,6 +40,7 @@ const mensajeExito = ref('')
 
 // Usuarios
 const usuarios = ref([])
+const todosUsuarios = ref([])
 const cargandoUsuarios = ref(false)
 const filtroRol = ref('')
 const dialogUsuarioRef = ref(null)
@@ -47,6 +48,9 @@ const modoEditarUsuario = ref(false)
 const usuarioEditandoId = ref(null)
 const guardandoUsuario = ref(false)
 const errorModalUsuario = ref('')
+
+const dialogConfirmarEliminarRef = ref(null)
+const objetivoEliminar = ref(null)
 
 const formUsuario = reactive({
   nombre: '',
@@ -58,7 +62,7 @@ const formUsuario = reactive({
 })
 
 const empleadosOperativos = computed(() =>
-  usuarios.value.filter((u) => u.rol === 'gerente' || u.rol === 'cajero'),
+  todosUsuarios.value.filter((u) => u.rol === 'gerente' || u.rol === 'cajero'),
 )
 
 async function cargarUsuarios() {
@@ -67,11 +71,24 @@ async function cargarUsuarios() {
     const params = {}
     if (filtroRol.value) params.rol = filtroRol.value
     const { data } = await api.get('/usuarios', { params })
-    usuarios.value = Array.isArray(data) ? data : []
+    const lista = Array.isArray(data) ? data : []
+    usuarios.value = lista
+    if (!filtroRol.value) {
+      todosUsuarios.value = lista
+    }
   } catch (err) {
     errorGeneral.value = extraerMensajeError(err, 'No se pudo cargar la lista de usuarios.')
   } finally {
     cargandoUsuarios.value = false
+  }
+}
+
+async function cargarCatalogoEmpleados() {
+  try {
+    const { data } = await api.get('/usuarios')
+    todosUsuarios.value = Array.isArray(data) ? data : []
+  } catch {
+    // El error principal se reporta en cargarUsuarios si falla el módulo.
   }
 }
 
@@ -131,7 +148,7 @@ async function guardarUsuario() {
       mensajeExito.value = `Usuario "${payload.nombre}" creado.`
     }
     cerrarModalUsuario()
-    await Promise.all([cargarUsuarios(), cargarTurnos()])
+    await Promise.all([cargarUsuarios(), cargarCatalogoEmpleados(), cargarTurnos()])
   } catch (err) {
     errorModalUsuario.value = extraerMensajeError(err, 'No se pudo guardar el usuario.')
   } finally {
@@ -139,15 +156,53 @@ async function guardarUsuario() {
   }
 }
 
-async function eliminarUsuario(usuario) {
+function abrirConfirmacionEliminarUsuario(usuario) {
+  objetivoEliminar.value = {
+    tipo: 'usuario',
+    id: usuario.id,
+    etiqueta: `${usuario.nombre} (${usuario.email})`,
+  }
+  errorGeneral.value = ''
+  dialogConfirmarEliminarRef.value?.showModal()
+}
+
+function abrirConfirmacionEliminarTurno(turno) {
+  objetivoEliminar.value = {
+    tipo: 'turno',
+    id: turno.id,
+    etiqueta: `turno del ${formatearFecha(turno.fecha)} (${normalizarHoraHM(turno.hora_inicio)} – ${normalizarHoraHM(turno.hora_fin)})`,
+  }
+  errorGeneral.value = ''
+  dialogConfirmarEliminarRef.value?.showModal()
+}
+
+function cerrarModalEliminar() {
+  dialogConfirmarEliminarRef.value?.close()
+  objetivoEliminar.value = null
+}
+
+async function confirmarEliminacion() {
+  const objetivo = objetivoEliminar.value
+  if (!objetivo) return
+  cerrarModalEliminar()
   errorGeneral.value = ''
   mensajeExito.value = ''
+
   try {
-    await api.delete(`/usuarios/${usuario.id}`)
-    mensajeExito.value = `Usuario "${usuario.nombre}" eliminado.`
-    await Promise.all([cargarUsuarios(), cargarTurnos()])
+    if (objetivo.tipo === 'usuario') {
+      await api.delete(`/usuarios/${objetivo.id}`)
+      mensajeExito.value = `Usuario eliminado correctamente.`
+      await Promise.all([cargarUsuarios(), cargarCatalogoEmpleados(), cargarTurnos()])
+    } else {
+      await api.delete(`/turnos/${objetivo.id}`)
+      mensajeExito.value = 'Turno eliminado correctamente.'
+      await cargarTurnos()
+    }
   } catch (err) {
-    errorGeneral.value = extraerMensajeError(err, 'No se pudo eliminar el usuario.')
+    errorGeneral.value = extraerMensajeError(
+      err,
+      objetivo.tipo === 'usuario' ? 'No se pudo eliminar el usuario.' : 'No se pudo eliminar el turno.',
+    )
   }
 }
 
@@ -192,7 +247,7 @@ function abrirModalTurnoCrear() {
   turnoEditandoId.value = null
   errorModalTurno.value = ''
   formTurno.empleado_id = empleadosOperativos.value[0]?.id ?? ''
-  formTurno.fecha = new Date().toISOString().slice(0, 10)
+  formTurno.fecha = fechaHoyLocal()
   formTurno.hora_inicio = '08:00'
   formTurno.hora_fin = '14:00'
   formTurno.observaciones = ''
@@ -242,18 +297,6 @@ async function guardarTurno() {
     errorModalTurno.value = extraerMensajeError(err, 'No se pudo guardar el turno.')
   } finally {
     guardandoTurno.value = false
-  }
-}
-
-async function eliminarTurno(turno) {
-  errorGeneral.value = ''
-  mensajeExito.value = ''
-  try {
-    await api.delete(`/turnos/${turno.id}`)
-    mensajeExito.value = 'Turno eliminado correctamente.'
-    await cargarTurnos()
-  } catch (err) {
-    errorGeneral.value = extraerMensajeError(err, 'No se pudo eliminar el turno.')
   }
 }
 
@@ -397,7 +440,7 @@ onMounted(async () => {
                     <button
                       type="button"
                       class="inline-flex items-center gap-1 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-xs font-medium text-[#991B1B] hover:bg-[#FEE2E2]"
-                      @click="eliminarUsuario(u)"
+                      @click="abrirConfirmacionEliminarUsuario(u)"
                     >
                       <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
                       <span>Eliminar</span>
@@ -512,7 +555,7 @@ onMounted(async () => {
                     <button
                       type="button"
                       class="inline-flex items-center gap-1 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-xs font-medium text-[#991B1B] hover:bg-[#FEE2E2]"
-                      @click="eliminarTurno(t)"
+                      @click="abrirConfirmacionEliminarTurno(t)"
                     >
                       <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
                       <span>Eliminar</span>
@@ -741,6 +784,38 @@ onMounted(async () => {
           </button>
         </div>
       </form>
+    </dialog>
+
+    <!-- Modal Confirmar Eliminación -->
+    <dialog
+      ref="dialogConfirmarEliminarRef"
+      aria-labelledby="dialog-confirmar-eliminar-titulo"
+      class="w-full max-w-md rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-6 text-[#1C1917]"
+    >
+      <h1 id="dialog-confirmar-eliminar-titulo" class="font-serif text-xl font-semibold text-[#1C1917]">
+        {{ objetivoEliminar?.tipo === 'usuario' ? '¿Eliminar usuario?' : '¿Eliminar turno?' }}
+      </h1>
+      <p class="mt-2 text-sm text-[#57534E]">
+        Se eliminará <strong class="font-semibold text-[#1C1917]">{{ objetivoEliminar?.etiqueta }}</strong>.
+        Esta acción no se puede deshacer.
+      </p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button
+          type="button"
+          autofocus
+          class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-4 py-2 text-sm font-medium text-[#1C1917] hover:bg-[#F5F2EB]"
+          @click="cerrarModalEliminar"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          class="rounded-md bg-[#991B1B] px-4 py-2 text-sm font-semibold text-white hover:bg-[#7F1D1D]"
+          @click="confirmarEliminacion"
+        >
+          Eliminar
+        </button>
+      </div>
     </dialog>
   </div>
 </template>

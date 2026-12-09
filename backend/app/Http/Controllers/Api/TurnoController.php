@@ -19,7 +19,12 @@ class TurnoController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $turnos = $this->turnoService->listar($request->only(['empleado_id', 'fecha']));
+        $filtros = $request->validate([
+            'empleado_id' => ['nullable', 'integer', 'min:1'],
+            'fecha' => ['nullable', 'date'],
+        ]);
+
+        $turnos = $this->turnoService->listar($filtros);
 
         return response()->json($turnos);
     }

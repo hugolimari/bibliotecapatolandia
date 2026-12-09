@@ -13,6 +13,9 @@ def get_readonly_connection() -> Iterator[psycopg2.extensions.connection]:
     conn = psycopg2.connect(settings.database_url)
     try:
         conn.set_session(readonly=True, autocommit=True)
+        if settings.app_timezone.strip():
+            with conn.cursor() as cursor:
+                cursor.execute("SET TIME ZONE %s", (settings.app_timezone.strip(),))
         yield conn
     finally:
         conn.close()

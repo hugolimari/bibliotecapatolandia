@@ -6,6 +6,7 @@ import api, { extraerMensajeError } from '../../services/api'
 import {
   METODOS_PAGO,
   etiquetaMetodoPago,
+  etiquetaOrigenMovimiento,
   formatearBs,
   formatearFechaHora,
 } from '../../utils/format'
@@ -535,7 +536,7 @@ onMounted(() => {
                   </span>
                 </td>
                 <td class="whitespace-nowrap px-4 py-2.5 text-xs font-medium text-[#1C1917]">
-                  {{ mov.origen_tipo }}
+                  {{ etiquetaOrigenMovimiento(mov.origen_tipo) }}
                   <span v-if="mov.origen_id" class="font-mono text-[#57534E] tabular-nums">#{{ mov.origen_id }}</span>
                 </td>
                 <td class="whitespace-nowrap px-4 py-2.5 text-xs text-[#57534E]">

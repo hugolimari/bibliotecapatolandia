@@ -273,5 +273,13 @@ class ReporteTest extends TestCase
             ->assertJsonCount(2, 'por_metodo_pago')
             ->assertJsonCount(3, 'por_origen')
             ->assertJsonCount(2, 'cajas');
+
+        $this->getJson('/api/reportes/ventas?desde=2026-12-10&hasta=2026-12-01')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['hasta']);
+
+        $this->getJson('/api/reportes/caja?desde=2026-12-10&hasta=2026-12-01')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['hasta']);
     }
 }

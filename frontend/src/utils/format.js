@@ -142,6 +142,29 @@ export function etiquetaRol(rol) {
   return mapa[rol] ?? rol ?? '—'
 }
 
+export const ETIQUETAS_ORIGEN_MOVIMIENTO = {
+  venta: 'Venta',
+  pase_lectura: 'Pase de lectura',
+  ajuste: 'Ajuste manual',
+}
+
+export function etiquetaOrigenMovimiento(origen) {
+  return ETIQUETAS_ORIGEN_MOVIMIENTO[origen] ?? origen ?? '—'
+}
+
+/**
+ * Devuelve la fecha local actual en formato YYYY-MM-DD (evita desfases UTC de toISOString).
+ *
+ * @returns {string}
+ */
+export function fechaHoyLocal() {
+  const hoy = new Date()
+  const anio = hoy.getFullYear()
+  const mes = String(hoy.getMonth() + 1).padStart(2, '0')
+  const dia = String(hoy.getDate()).padStart(2, '0')
+  return `${anio}-${mes}-${dia}`
+}
+
 /**
  * Calcula el siguiente mes YYYY-MM para valores por defecto en predicciones IA.
  *

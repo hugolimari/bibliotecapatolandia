@@ -19,7 +19,7 @@ class StoreMovimientoCajaRequest extends FormRequest
     {
         return [
             'tipo_movimiento' => ['required', 'string', Rule::in(['ingreso', 'egreso', 'ajuste'])],
-            'monto' => ['required', 'numeric', 'gt:0'],
+            'monto' => ['required', 'numeric', 'gt:0', 'max:99999999.99'],
             'metodo_pago' => ['sometimes', 'nullable', 'string', Rule::in(['efectivo', 'tarjeta', 'transferencia', 'qr'])],
             'descripcion' => ['nullable', 'string', 'max:255'],
         ];

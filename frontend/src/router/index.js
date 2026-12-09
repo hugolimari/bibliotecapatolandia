@@ -11,6 +11,7 @@ import RegistroView from '../views/public/RegistroView.vue'
 import CajaView from '../views/operacion/CajaView.vue'
 import PosVentaView from '../views/operacion/PosVentaView.vue'
 import PasesView from '../views/operacion/PasesView.vue'
+import MisTurnosView from '../views/operacion/MisTurnosView.vue'
 
 import LibrosAdminView from '../views/admin/LibrosAdminView.vue'
 import UsuariosTurnosView from '../views/admin/UsuariosTurnosView.vue'
@@ -73,6 +74,12 @@ const router = createRouter({
       path: '/pases',
       name: 'pases',
       component: PasesView,
+      meta: { requiresAuth: true, roles: ['cajero', 'gerente'] },
+    },
+    {
+      path: '/mis-turnos',
+      name: 'mis-turnos',
+      component: MisTurnosView,
       meta: { requiresAuth: true, roles: ['cajero', 'gerente'] },
     },
     {

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 class UsuarioService
@@ -60,7 +61,7 @@ class UsuarioService
     }
 
     /**
-     * Elimina un usuario evitando que el gerente autenticado se autoelimine.
+     * Elimina un usuario evitando autoeliminación o ruptura de integridad referencial.
      */
     public function eliminar(User $usuario, User $actor): void
     {
@@ -70,7 +71,20 @@ class UsuarioService
             ], Response::HTTP_UNPROCESSABLE_ENTITY));
         }
 
-        $usuario->tokens()->delete();
-        $usuario->delete();
+        if (
+            $usuario->cajas()->exists()
+            || $usuario->ventasRealizadas()->exists()
+            || $usuario->compras()->exists()
+            || $usuario->pasesLectura()->exists()
+        ) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'No se puede eliminar un usuario con cajas, ventas o pases registrados. Puedes desactivarlo editando su estado.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY));
+        }
+
+        DB::transaction(function () use ($usuario): void {
+            $usuario->tokens()->delete();
+            $usuario->delete();
+        });
     }
 }
