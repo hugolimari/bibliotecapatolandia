@@ -10,7 +10,7 @@ const authStore = useAuthStore()
 const cajaStore = useCajaStore()
 
 onMounted(() => {
-  if (authStore.esPersonalOperativo && cajaStore.cajaActual === null && !cajaStore.cargando) {
+  if (authStore.esPersonalOperativo && !cajaStore.inicializada && !cajaStore.cargando) {
     cajaStore.cargarCajaActual()
   }
 })

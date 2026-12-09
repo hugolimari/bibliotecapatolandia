@@ -3,7 +3,7 @@ import { onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import { AlertCircle, ArrowRight, BookOpen, RotateCcw, Search } from 'lucide-vue-next'
 import { useCatalogoStore } from '../../stores/catalogoStore'
-import { estiloPortadaCategoria, formatearBs } from '../../utils/format'
+import { TARIFAS_SALA, estiloPortadaCategoria, formatearBs } from '../../utils/format'
 
 const catalogoStore = useCatalogoStore()
 
@@ -48,17 +48,13 @@ function restablecerFiltros() {
             Tarifas de Sala de Lectura
           </p>
           <div class="grid grid-cols-3 gap-2 text-center">
-            <div class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-2.5 py-2">
-              <p class="text-[11px] font-medium text-[#57534E]">Por hora</p>
-              <p class="mt-0.5 text-sm font-bold text-[#1C1917] tabular-nums sm:text-base">Bs 10.00</p>
-            </div>
-            <div class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-2.5 py-2">
-              <p class="text-[11px] font-medium text-[#57534E]">Por día</p>
-              <p class="mt-0.5 text-sm font-bold text-[#1C1917] tabular-nums sm:text-base">Bs 35.00</p>
-            </div>
-            <div class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-2.5 py-2">
-              <p class="text-[11px] font-medium text-[#57534E]">Mensual</p>
-              <p class="mt-0.5 text-sm font-bold text-[#1C1917] tabular-nums sm:text-base">Bs 200.00</p>
+            <div
+              v-for="(info, clave) in TARIFAS_SALA"
+              :key="clave"
+              class="rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-2.5 py-2"
+            >
+              <p class="text-[11px] font-medium text-[#57534E]">{{ info.label }}</p>
+              <p class="mt-0.5 text-sm font-bold text-[#1C1917] tabular-nums sm:text-base">{{ formatearBs(info.precio) }}</p>
             </div>
           </div>
         </div>

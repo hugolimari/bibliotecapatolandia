@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone, tzinfo
 import math
 from typing import Any
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import numpy as np
 from sklearn.compose import ColumnTransformer
@@ -15,15 +15,25 @@ from app.config import settings
 from app.db import fetch_all_dicts
 
 
+def _resolve_timezone(tz_name: str) -> tzinfo | None:
+    cleaned = tz_name.strip()
+    if not cleaned:
+        return None
+    try:
+        return ZoneInfo(cleaned)
+    except ZoneInfoNotFoundError:
+        if cleaned == "America/La_Paz":
+            return timezone(timedelta(hours=-4), name="BOT")
+        return None
+
+
 def resolve_target_period(periodo_objetivo: str | None) -> str:
     """Devuelve YYYY-MM explícito o el mes calendario siguiente al actual."""
     if periodo_objetivo and periodo_objetivo.strip():
         return periodo_objetivo.strip()
 
-    try:
-        today = datetime.now(ZoneInfo(settings.app_timezone)).date()
-    except Exception:
-        today = datetime.now().date()
+    tz = _resolve_timezone(settings.app_timezone)
+    today = datetime.now(tz).date() if tz is not None else datetime.now().date()
     if today.month == 12:
         return f"{today.year + 1:04d}-01"
     return f"{today.year:04d}-{today.month + 1:02d}"

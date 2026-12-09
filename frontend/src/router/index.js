@@ -143,7 +143,7 @@ router.beforeEach(async (to) => {
     await authStore.fetchMe()
   }
 
-  if (authStore.estaAutenticado && authStore.esPersonalOperativo && cajaStore.cajaActual === null && !cajaStore.cargando) {
+  if (authStore.estaAutenticado && authStore.esPersonalOperativo && !cajaStore.inicializada && !cajaStore.cargando) {
     cajaStore.cargarCajaActual()
   }
 

@@ -116,7 +116,7 @@ def _normalize_text(text: str) -> str:
 def extract_keywords(mensaje: str) -> list[str]:
     """Extrae palabras clave normalizadas (sin tildes ni stopwords) desde el mensaje."""
     normalized = _normalize_text(mensaje)
-    raw_tokens = re.findall(r"[a-z0-9ñ]+", normalized)
+    raw_tokens = re.findall(r"[a-z0-9]+", normalized)
 
     keywords: list[str] = []
     seen: set[str] = set()

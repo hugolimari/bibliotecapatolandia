@@ -4,9 +4,12 @@ from fastapi.testclient import TestClient
 import httpx
 import pytest
 
+from datetime import timedelta
+
 from app.config import settings
 from app.db import fetch_all_dicts
 from app.main import app
+from app.services.predictor import _resolve_timezone, resolve_target_period
 
 client = TestClient(app)
 
@@ -186,3 +189,13 @@ def test_chat_normalizes_enie_and_filters_sala_for_stopwords_query(monkeypatch: 
     assert res_sala.status_code == 200
     sql_sala, _ = captured_queries[1]
     assert "WHERE stock_sala > 0" in sql_sala
+
+
+def test_resolve_timezone_handles_la_paz_without_tzdata() -> None:
+    tz = _resolve_timezone("America/La_Paz")
+    assert tz is not None
+    assert tz.utcoffset(None) == timedelta(hours=-4)
+
+    period = resolve_target_period(None)
+    assert len(period) == 7
+    assert period[4] == "-"

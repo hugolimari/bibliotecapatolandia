@@ -501,6 +501,9 @@ onMounted(() => {
                 <span class="ml-2 font-bold text-[#1C1917]">Neto: {{ formatearBs(m.neto) }}</span>
               </div>
             </div>
+            <p v-if="reporteCaja.por_metodo_pago.length === 0" class="text-xs text-[#57534E]">
+              Sin movimientos registrados en el período.
+            </p>
           </div>
         </section>
 
@@ -521,6 +524,9 @@ onMounted(() => {
                 <span class="ml-2 font-semibold text-[#991B1B]">-{{ formatearBs(o.egresos) }}</span>
               </div>
             </div>
+            <p v-if="reporteCaja.por_origen.length === 0" class="text-xs text-[#57534E]">
+              Sin movimientos registrados en el período.
+            </p>
           </div>
         </section>
       </div>
@@ -544,6 +550,11 @@ onMounted(() => {
               </tr>
             </thead>
             <tbody class="divide-y divide-[#E7E2D8] bg-[#FFFFFF]">
+              <tr v-if="reporteCaja.cajas.length === 0">
+                <td colspan="8" class="px-4 py-6 text-center text-[#57534E]">
+                  No hay cajas registradas en el período seleccionado.
+                </td>
+              </tr>
               <tr v-for="c in reporteCaja.cajas" :key="c.id" class="transition-colors hover:bg-[#F5F2EB]">
                 <td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-semibold text-[#1C1917] tabular-nums">#{{ c.id }}</td>
                 <td class="px-4 py-2.5 text-xs text-[#1C1917]">{{ c.empleado?.nombre || `#${c.empleado_id}` }}</td>

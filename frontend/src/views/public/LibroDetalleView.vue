@@ -5,7 +5,7 @@ import { ArrowLeft, BookOpen, ShoppingBag } from 'lucide-vue-next'
 import { useAuthStore } from '../../stores/authStore'
 import { useCatalogoStore } from '../../stores/catalogoStore'
 import { extraerMensajeError } from '../../services/api'
-import { estiloPortadaCategoria, formatearBs } from '../../utils/format'
+import { TARIFAS_SALA, estiloPortadaCategoria, formatearBs } from '../../utils/format'
 
 const route = useRoute()
 const authStore = useAuthStore()
@@ -122,7 +122,7 @@ watch(
             <p class="mt-1.5">
               Los ejemplares de <strong class="text-[#1C1917]">venta directa</strong> se adquieren presencialmente en caja. Los ejemplares de
               <strong class="text-[#1C1917]">sala de lectura</strong> permanecen reservados en biblioteca y pueden consultarse adquiriendo un pase
-              por hora (Bs 10.00), por día (Bs 35.00) o mensual (Bs 200.00).
+              por hora ({{ formatearBs(TARIFAS_SALA.por_hora.precio) }}), por día ({{ formatearBs(TARIFAS_SALA.por_dia.precio) }}) o mensual ({{ formatearBs(TARIFAS_SALA.mensual.precio) }}).
             </p>
           </div>
         </div>

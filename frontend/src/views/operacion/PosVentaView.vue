@@ -161,7 +161,9 @@ async function confirmarVenta() {
 }
 
 onMounted(() => {
-  cajaStore.cargarCajaActual()
+  if (!cajaStore.inicializada) {
+    cajaStore.cargarCajaActual()
+  }
   cargarLibros()
   cargarVentasRecientes()
 })

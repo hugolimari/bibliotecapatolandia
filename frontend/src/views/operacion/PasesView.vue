@@ -55,7 +55,7 @@ const tarifaEstimada = computed(() => {
   if (formEmision.tipo === 'por_hora') {
     const mins = Math.max(1, Number(formEmision.minutos_totales || 60))
     const horas = Math.ceil(mins / 60)
-    return (10 * horas).toFixed(2)
+    return (Number(TARIFAS_SALA.por_hora.precio) * horas).toFixed(2)
   }
   return TARIFAS_SALA[formEmision.tipo]?.precio ?? '0.00'
 })
@@ -184,7 +184,9 @@ async function cancelarPase() {
 }
 
 onMounted(() => {
-  cajaStore.cargarCajaActual()
+  if (!cajaStore.inicializada) {
+    cajaStore.cargarCajaActual()
+  }
   cargarPases()
 })
 </script>
@@ -202,14 +204,12 @@ onMounted(() => {
       </div>
 
       <div class="flex flex-wrap gap-2 text-xs">
-        <span class="rounded-md border border-[#FDE68A] bg-[#FEF3C7] px-3 py-1.5 font-semibold text-[#B45309] tabular-nums">
-          Por hora: Bs 10.00
-        </span>
-        <span class="rounded-md border border-[#FDE68A] bg-[#FEF3C7] px-3 py-1.5 font-semibold text-[#B45309] tabular-nums">
-          Por día: Bs 35.00
-        </span>
-        <span class="rounded-md border border-[#FDE68A] bg-[#FEF3C7] px-3 py-1.5 font-semibold text-[#B45309] tabular-nums">
-          Mensual: Bs 200.00
+        <span
+          v-for="(info, clave) in TARIFAS_SALA"
+          :key="clave"
+          class="rounded-md border border-[#FDE68A] bg-[#FEF3C7] px-3 py-1.5 font-semibold text-[#B45309] tabular-nums"
+        >
+          {{ info.label }}: {{ formatearBs(info.precio) }}
         </span>
       </div>
     </div>
@@ -299,6 +299,7 @@ onMounted(() => {
               v-model="formEmision.minutos_totales"
               type="number"
               min="1"
+              max="1440"
               required
               class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3 py-2 text-sm text-[#1C1917] tabular-nums focus:border-[#1B4332] focus:outline-none"
             />
