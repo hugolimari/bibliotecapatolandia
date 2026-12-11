@@ -2,41 +2,370 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: light;
+
+  /* Canales RGB para soporte nativo de opacidad en Tailwind (<alpha-value>) */
+  --color-papel-rgb: 250 248 245; /* #FAF8F5 */
+  --color-superficie-rgb: 255 255 255; /* #FFFFFF */
+  --color-borde-rgb: 231 226 216; /* #E7E2D8 */
+  --color-borde-fuerte-rgb: 213 206 192; /* #D5CEC0 */
+  --color-hover-rgb: 245 242 235; /* #F5F2EB */
+
+  --color-tinta-rgb: 28 25 23; /* #1C1917 */
+  --color-secundario-rgb: 87 83 78; /* #57534E */
+
+  --color-biblioteca-rgb: 27 67 50; /* #1B4332 */
+  --color-biblioteca-hover-rgb: 20 51 38; /* #143326 */
+  --color-biblioteca-suave-rgb: 238 246 241; /* #EEF6F1 */
+  --color-biblioteca-suave-hover-rgb: 220 236 226; /* #DCECE2 */
+  --color-biblioteca-borde-rgb: 187 222 200; /* #BBDEC8 */
+
+  --color-lectura-rgb: 180 83 9; /* #B45309 */
+  --color-lectura-hover-rgb: 146 64 14; /* #92400E */
+  --color-lectura-fondo-rgb: 254 243 199; /* #FEF3C7 */
+  --color-lectura-borde-rgb: 253 230 138; /* #FDE68A */
+
+  --color-exito-rgb: 22 101 52; /* #166534 */
+  --color-exito-fondo-rgb: 238 246 241; /* #EEF6F1 */
+  --color-exito-borde-rgb: 187 222 200; /* #BBDEC8 */
+
+  --color-alerta-rgb: 153 27 27; /* #991B1B */
+  --color-alerta-hover-rgb: 127 29 29; /* #7F1D1D */
+  --color-alerta-fondo-rgb: 254 242 242; /* #FEF2F2 */
+  --color-alerta-fondo-hover-rgb: 254 226 226; /* #FEE2E2 */
+  --color-alerta-borde-rgb: 254 202 202; /* #FECACA */
+
+  /* Tokens semánticos listos para CSS nativo */
+  --color-papel: rgb(var(--color-papel-rgb));
+  --color-superficie: rgb(var(--color-superficie-rgb));
+  --color-borde: rgb(var(--color-borde-rgb));
+  --color-borde-fuerte: rgb(var(--color-borde-fuerte-rgb));
+  --color-hover: rgb(var(--color-hover-rgb));
+  --color-tinta: rgb(var(--color-tinta-rgb));
+  --color-secundario: rgb(var(--color-secundario-rgb));
+  --color-biblioteca: rgb(var(--color-biblioteca-rgb));
+  --color-biblioteca-hover: rgb(var(--color-biblioteca-hover-rgb));
+  --color-biblioteca-suave: rgb(var(--color-biblioteca-suave-rgb));
+  --color-biblioteca-suave-hover: rgb(var(--color-biblioteca-suave-hover-rgb));
+  --color-biblioteca-borde: rgb(var(--color-biblioteca-borde-rgb));
+  --color-lectura: rgb(var(--color-lectura-rgb));
+  --color-lectura-hover: rgb(var(--color-lectura-hover-rgb));
+  --color-lectura-fondo: rgb(var(--color-lectura-fondo-rgb));
+  --color-lectura-borde: rgb(var(--color-lectura-borde-rgb));
+  --color-exito: rgb(var(--color-exito-rgb));
+  --color-exito-fondo: rgb(var(--color-exito-fondo-rgb));
+  --color-exito-borde: rgb(var(--color-exito-borde-rgb));
+  --color-alerta: rgb(var(--color-alerta-rgb));
+  --color-alerta-hover: rgb(var(--color-alerta-hover-rgb));
+  --color-alerta-fondo: rgb(var(--color-alerta-fondo-rgb));
+  --color-alerta-fondo-hover: rgb(var(--color-alerta-fondo-hover-rgb));
+  --color-alerta-borde: rgb(var(--color-alerta-borde-rgb));
+
+  /* Elevación sutil con tinta cálida (anti-AI slop: sin sombras pesadas) */
+  --shadow-editorial: 0 1px 2px rgb(28 25 23 / 0.05), 0 4px 12px -4px rgb(28 25 23 / 0.06);
+  --shadow-elevada: 0 4px 16px -4px rgb(28 25 23 / 0.12), 0 1px 3px rgb(28 25 23 / 0.06);
+
+  /* Scrollbar accesible (>= 3:1 contraste sobre #FAF8F5) */
+  --color-scrollbar-thumb: #8A8175;
+}
+
 @layer base {
   html {
-    background-color: #FAF8F5;
-    color: #1C1917;
+    background-color: var(--color-papel);
+    color: var(--color-tinta);
+    scrollbar-gutter: stable;
+    scrollbar-color: var(--color-scrollbar-thumb) var(--color-papel);
+    scrollbar-width: auto;
+    accent-color: var(--color-biblioteca);
   }
 
   body {
     font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-    background-color: #FAF8F5;
-    color: #1C1917;
+    line-height: 1.5;
+    background-color: var(--color-papel);
+    color: var(--color-tinta);
+    text-align: start;
+  }
+
+  ::selection {
+    background-color: #DCECE2;
+    color: var(--color-biblioteca-hover);
   }
 
   h1,
   h2 {
     font-family: 'Newsreader', Georgia, serif;
+    text-wrap: balance;
+  }
+
+  h3,
+  th {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+    overflow-wrap: break-word;
+  }
+
+  textarea {
+    resize: vertical;
   }
 
   :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-    outline: 2px solid #1B4332;
+    outline: 2px solid var(--color-biblioteca);
     outline-offset: 2px;
   }
 
-  dialog:modal {
-    overscroll-behavior: contain;
-  }
-
-  dialog::backdrop {
-    background-color: rgb(28 25 23 / 0.45);
-    overflow: hidden;
-    overscroll-behavior: contain;
-  }
-
-  input:user-invalid,
+  input:not([type='range']):user-invalid,
   select:user-invalid,
   textarea:user-invalid {
-    border-color: #991B1B;
+    border-color: var(--color-alerta);
+  }
+}
+
+@layer components {
+  .card-editorial {
+    @apply rounded-lg border border-borde bg-superficie;
+  }
+
+  .card-editorial-interactiva {
+    @apply rounded-lg border border-borde bg-superficie transition-[border-color,background-color,box-shadow] duration-150;
+  }
+
+  .card-editorial-interactiva:hover {
+    border-color: rgb(27 67 50 / 0.45);
+    box-shadow: var(--shadow-editorial);
+  }
+
+  .btn-primario {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-biblioteca px-4 py-2 text-sm font-semibold text-white transition-colors duration-150;
+  }
+
+  .btn-primario:hover:not(:disabled) {
+    background-color: var(--color-biblioteca-hover);
+  }
+
+  .btn-primario:disabled {
+    @apply cursor-not-allowed opacity-55;
+  }
+
+  .btn-secundario {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-borde bg-superficie px-3.5 py-2 text-sm font-medium text-tinta transition-colors duration-150;
+  }
+
+  .btn-secundario:hover:not(:disabled) {
+    background-color: var(--color-hover);
+    border-color: var(--color-borde-fuerte);
+  }
+
+  .btn-secundario:disabled {
+    @apply cursor-not-allowed opacity-55;
+  }
+
+  .btn-lectura {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-lectura px-3.5 py-2 text-sm font-semibold text-white transition-colors duration-150;
+  }
+
+  .btn-lectura:hover:not(:disabled) {
+    background-color: var(--color-lectura-hover);
+  }
+
+  .btn-lectura:disabled {
+    @apply cursor-not-allowed opacity-55;
+  }
+
+  .btn-peligro {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-alerta px-4 py-2 text-sm font-semibold text-white transition-colors duration-150;
+  }
+
+  .btn-peligro:hover:not(:disabled) {
+    background-color: var(--color-alerta-hover);
+  }
+
+  .btn-peligro:disabled {
+    @apply cursor-not-allowed opacity-55;
+  }
+
+  .btn-peligro-suave {
+    @apply inline-flex items-center justify-center gap-1 rounded-md border border-alerta-borde bg-alerta-fondo px-2.5 py-1 text-xs font-medium text-alerta transition-colors duration-150;
+  }
+
+  .btn-peligro-suave:hover:not(:disabled) {
+    background-color: var(--color-alerta-fondo-hover);
+  }
+
+  .btn-peligro-suave:disabled {
+    @apply cursor-not-allowed opacity-55;
+  }
+
+  .input-editorial {
+    @apply w-full rounded-md border border-borde bg-superficie px-3.5 py-2 text-sm text-tinta placeholder:text-secundario/70 transition-colors duration-150 focus:border-biblioteca focus:outline-none;
+  }
+
+  .label-editorial {
+    @apply mb-1 block text-xs font-semibold uppercase tracking-wider text-secundario;
+  }
+
+  .alerta-error {
+    @apply flex items-center gap-2 rounded-md border border-alerta-borde bg-alerta-fondo px-4 py-3 text-sm text-alerta;
+  }
+
+  .alerta-exito {
+    @apply flex items-center gap-2 rounded-md border border-exito-borde bg-exito-fondo px-4 py-3 text-sm text-exito;
+  }
+
+  .alerta-aviso {
+    @apply flex items-center gap-2 rounded-md border border-lectura-borde bg-lectura-fondo px-4 py-3 text-sm text-tinta;
+  }
+
+  /* Contenedor de tabla operativa con encabezado sticky y scroll horizontal accesible */
+  .tabla-wrapper {
+    overflow: auto;
+    max-inline-size: 100%;
+    max-block-size: min(36rem, 72dvh);
+    scrollbar-color: var(--color-scrollbar-thumb) var(--color-superficie);
+  }
+
+  .tabla-operativa {
+    @apply min-w-full text-sm;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .tabla-operativa thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 10;
+    background-color: var(--color-papel);
+  }
+
+  .tabla-operativa thead th {
+    @apply px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-secundario;
+    border-bottom: 1px solid var(--color-borde);
+    background-color: var(--color-papel);
+  }
+
+  .tabla-operativa tbody tr {
+    @apply transition-colors duration-100;
+  }
+
+  .tabla-operativa tbody tr:hover {
+    background-color: var(--color-hover);
+  }
+
+  .tabla-operativa tbody td {
+    @apply px-4 py-2.5;
+    border-bottom: 1px solid var(--color-borde);
+  }
+
+  .tabla-operativa tbody tr:last-child td {
+    border-bottom: none;
+  }
+}
+
+/* =============================================================================
+   Diálogos nativos <dialog> en Top Layer con @starting-style y fallback
+   ============================================================================= */
+dialog.dialog-editorial {
+  margin: auto;
+  width: min(100% - 2rem, var(--dialog-max-w, 32rem));
+  max-block-size: calc(100dvh - 2rem);
+  overflow: auto;
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-borde);
+  background-color: var(--color-superficie);
+  color: var(--color-tinta);
+  padding: 1.5rem;
+  box-shadow: var(--shadow-elevada);
+  overscroll-behavior: contain;
+
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+dialog.dialog-editorial::backdrop {
+  background-color: rgb(28 25 23 / 0);
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.dialog-editorial {
+    transform: translateY(6px) scale(0.985);
+  }
+}
+
+dialog.dialog-editorial[open]:where(:not([data-closing])) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.dialog-editorial[open]:where(:not([data-closing])) {
+    transform: translateY(0) scale(1);
+
+    @starting-style {
+      transform: translateY(6px) scale(0.985);
+    }
+  }
+}
+
+dialog.dialog-editorial[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgb(28 25 23 / 0.45);
+
+  @starting-style {
+    background-color: rgb(28 25 23 / 0);
+  }
+}
+
+dialog.dialog-editorial:modal {
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.dialog-editorial,
+  dialog.dialog-editorial::backdrop {
+    transition-duration: 0.08s;
+  }
+
+  .animate-pulse {
+    animation: none;
+  }
+}
+
+/* =============================================================================
+   Estilos de impresión (comprobantes POS y pases de lectura)
+   ============================================================================= */
+@media print {
+  html,
+  body {
+    background-color: #FFFFFF !important;
+    color: #1C1917 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .print-area {
+    border: 1px solid #1C1917 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
   }
 }

@@ -41,10 +41,10 @@ async function registrar() {
 
 <template>
   <div class="mx-auto max-w-md py-4">
-    <section class="rounded-lg border border-[#E7E2D8] bg-[#FFFFFF] p-6 sm:p-8">
+    <section class="card-editorial p-6 sm:p-8">
       <div class="text-center">
-        <h1 class="font-serif text-3xl font-semibold tracking-tight text-[#1C1917]">Crear cuenta</h1>
-        <p class="mt-1 text-sm text-[#57534E]">
+        <h1 class="font-serif text-3xl font-semibold tracking-tight text-tinta">Crear cuenta</h1>
+        <p class="mt-1 text-sm text-secundario">
           Registro público como invitado de Biblioteca Patolandia
         </p>
       </div>
@@ -52,14 +52,14 @@ async function registrar() {
       <div
         v-if="errorLocal"
         role="alert"
-        class="mt-5 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#991B1B]"
+        class="alerta-error mt-5"
       >
         {{ errorLocal }}
       </div>
 
       <form class="mt-6 space-y-4" @submit.prevent="registrar">
         <div>
-          <label for="reg-nombre" class="mb-1.5 block text-sm font-medium text-[#1C1917]">
+          <label for="reg-nombre" class="mb-1.5 block text-sm font-medium text-tinta">
             Nombre completo
           </label>
           <input
@@ -72,12 +72,12 @@ async function registrar() {
             enterkeyhint="next"
             required
             placeholder="Ej. Ana María Torrez"
-            class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3.5 py-2.5 text-sm text-[#1C1917] placeholder:text-[#57534E]/70 focus:border-[#1B4332] focus:outline-none"
+            class="input-editorial py-2.5"
           />
         </div>
 
         <div>
-          <label for="reg-email" class="mb-1.5 block text-sm font-medium text-[#1C1917]">
+          <label for="reg-email" class="mb-1.5 block text-sm font-medium text-tinta">
             Correo electrónico
           </label>
           <input
@@ -91,19 +91,19 @@ async function registrar() {
             enterkeyhint="next"
             required
             placeholder="ana@ejemplo.com"
-            class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3.5 py-2.5 text-sm text-[#1C1917] placeholder:text-[#57534E]/70 focus:border-[#1B4332] focus:outline-none"
+            class="input-editorial py-2.5"
           />
         </div>
 
         <div>
           <div class="mb-1.5 flex items-center justify-between">
-            <label for="reg-password" class="block text-sm font-medium text-[#1C1917]">
+            <label for="reg-password" class="block text-sm font-medium text-tinta">
               Contraseña
             </label>
             <button
               type="button"
               :aria-pressed="mostrarPassword"
-              class="inline-flex items-center gap-1 text-xs font-medium text-[#1B4332] hover:text-[#143326]"
+              class="inline-flex items-center gap-1 text-xs font-medium text-biblioteca hover:text-biblioteca-hover"
               @click="mostrarPassword = !mostrarPassword"
             >
               <EyeOff v-if="mostrarPassword" class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
@@ -121,13 +121,13 @@ async function registrar() {
             enterkeyhint="next"
             required
             aria-describedby="reg-password-help"
-            class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3.5 py-2.5 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
+            class="input-editorial py-2.5"
           />
-          <p id="reg-password-help" class="mt-1 text-xs text-[#57534E]">Mínimo 8 caracteres.</p>
+          <p id="reg-password-help" class="mt-1 text-xs text-secundario">Mínimo 8 caracteres.</p>
         </div>
 
         <div>
-          <label for="reg-password-confirm" class="mb-1.5 block text-sm font-medium text-[#1C1917]">
+          <label for="reg-password-confirm" class="mb-1.5 block text-sm font-medium text-tinta">
             Confirmar contraseña
           </label>
           <input
@@ -139,23 +139,23 @@ async function registrar() {
             autocomplete="new-password"
             enterkeyhint="done"
             required
-            class="w-full rounded-md border border-[#E7E2D8] bg-[#FFFFFF] px-3.5 py-2.5 text-sm text-[#1C1917] focus:border-[#1B4332] focus:outline-none"
+            class="input-editorial py-2.5"
           />
         </div>
 
         <button
           type="submit"
           :disabled="authStore.cargando"
-          class="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#1B4332] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#143326] disabled:cursor-not-allowed disabled:opacity-60"
+          class="btn-primario w-full py-2.5"
         >
           <UserPlus class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
           <span>{{ authStore.cargando ? 'Creando cuenta...' : 'Crear cuenta' }}</span>
         </button>
       </form>
 
-      <p class="mt-5 text-center text-sm text-[#57534E]">
+      <p class="mt-5 text-center text-sm text-secundario">
         ¿Ya tienes una cuenta?
-        <RouterLink to="/login" class="font-semibold text-[#1B4332] hover:text-[#143326]">
+        <RouterLink to="/login" class="font-semibold text-biblioteca hover:text-biblioteca-hover">
           Inicia sesión aquí
         </RouterLink>
       </p>

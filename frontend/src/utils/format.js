@@ -76,13 +76,13 @@ export function etiquetaTipoPase(tipo) {
 
 export function claseEstadoPase(estado) {
   const mapa = {
-    emitido: 'bg-[#F5F2EB] text-[#1B4332] border-[#C6DFCF]',
-    activo: 'bg-[#EEF6F1] text-[#166534] border-[#BBDEC8]',
-    pausado: 'bg-[#FEF3C7] text-[#B45309] border-[#FDE68A]',
-    cancelado: 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]',
-    expirado: 'bg-[#F5F2EB] text-[#57534E] border-[#E7E2D8]',
+    emitido: 'bg-hover text-biblioteca border-biblioteca-borde',
+    activo: 'bg-exito-fondo text-exito border-exito-borde',
+    pausado: 'bg-lectura-fondo text-lectura border-lectura-borde',
+    cancelado: 'bg-alerta-fondo text-alerta border-alerta-borde',
+    expirado: 'bg-hover text-secundario border-borde',
   }
-  return mapa[estado] ?? 'bg-[#F5F2EB] text-[#57534E] border-[#E7E2D8]'
+  return mapa[estado] ?? 'bg-hover text-secundario border-borde'
 }
 
 /**
@@ -94,33 +94,33 @@ export function claseEstadoPase(estado) {
 export function estiloPortadaCategoria(categoria) {
   const variantes = [
     {
-      lomo: 'bg-[#1B4332]',
-      banda: 'border-t-[#1B4332]',
-      etiqueta: 'text-[#1B4332]',
-      fondo: 'bg-[#F5F2EB]',
+      lomo: 'bg-biblioteca',
+      banda: 'border-t-biblioteca',
+      etiqueta: 'text-biblioteca',
+      fondo: 'bg-hover',
     },
     {
-      lomo: 'bg-[#B45309]',
-      banda: 'border-t-[#B45309]',
-      etiqueta: 'text-[#B45309]',
+      lomo: 'bg-lectura',
+      banda: 'border-t-lectura',
+      etiqueta: 'text-lectura',
       fondo: 'bg-[#FEF8EB]',
     },
     {
-      lomo: 'bg-[#1C1917]',
-      banda: 'border-t-[#1C1917]',
-      etiqueta: 'text-[#1C1917]',
-      fondo: 'bg-[#F5F2EB]',
+      lomo: 'bg-tinta',
+      banda: 'border-t-tinta',
+      etiqueta: 'text-tinta',
+      fondo: 'bg-hover',
     },
     {
-      lomo: 'bg-[#166534]',
-      banda: 'border-t-[#166534]',
-      etiqueta: 'text-[#166534]',
+      lomo: 'bg-exito',
+      banda: 'border-t-exito',
+      etiqueta: 'text-exito',
       fondo: 'bg-[#F3F6F4]',
     },
     {
-      lomo: 'bg-[#57534E]',
-      banda: 'border-t-[#57534E]',
-      etiqueta: 'text-[#57534E]',
+      lomo: 'bg-secundario',
+      banda: 'border-t-secundario',
+      etiqueta: 'text-secundario',
       fondo: 'bg-[#F7F5F0]',
     },
   ]

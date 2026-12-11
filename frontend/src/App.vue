@@ -6,10 +6,10 @@ import ChatbotWidget from './components/ChatbotWidget.vue'
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#FAF8F5] text-[#1C1917] font-sans">
+  <div class="min-h-screen bg-papel text-tinta font-sans">
     <a
       href="#contenido-principal"
-      class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:border focus:border-[#E7E2D8] focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#1B4332]"
+      class="no-print sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:border focus:border-borde focus:bg-superficie focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-biblioteca focus:shadow-editorial"
     >
       Saltar al contenido
     </a>
