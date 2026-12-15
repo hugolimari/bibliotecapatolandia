@@ -18,60 +18,50 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $gerente = User::updateOrCreate(
-            ['email' => 'gerente@patolandia.bo'],
-            [
-                'nombre' => 'Elena Morales (Gerente)',
-                'password' => Hash::make('Gerente123!'),
-                'rol' => 'gerente',
-                'cargo' => 'Gerente General',
-                'activo' => true,
-            ]
-        );
+        $gerente = User::firstOrNew(['email' => 'gerente@patolandia.bo']);
+        $gerente->forceFill([
+            'nombre' => 'Elena Morales (Gerente)',
+            'password' => Hash::make('Gerente123!'),
+            'rol' => 'gerente',
+            'cargo' => 'Gerente General',
+            'activo' => true,
+        ])->save();
 
-        $cajero1 = User::updateOrCreate(
-            ['email' => 'cajero1@patolandia.bo'],
-            [
-                'nombre' => 'Mateo Quispe',
-                'password' => Hash::make('Cajero123!'),
-                'rol' => 'cajero',
-                'cargo' => 'Cajero Matutino',
-                'activo' => true,
-            ]
-        );
+        $cajero1 = User::firstOrNew(['email' => 'cajero1@patolandia.bo']);
+        $cajero1->forceFill([
+            'nombre' => 'Mateo Quispe',
+            'password' => Hash::make('Cajero123!'),
+            'rol' => 'cajero',
+            'cargo' => 'Cajero Matutino',
+            'activo' => true,
+        ])->save();
 
-        $cajero2 = User::updateOrCreate(
-            ['email' => 'cajero2@patolandia.bo'],
-            [
-                'nombre' => 'Lucía Fernández',
-                'password' => Hash::make('Cajero123!'),
-                'rol' => 'cajero',
-                'cargo' => 'Cajero Vespertino',
-                'activo' => true,
-            ]
-        );
+        $cajero2 = User::firstOrNew(['email' => 'cajero2@patolandia.bo']);
+        $cajero2->forceFill([
+            'nombre' => 'Lucía Fernández',
+            'password' => Hash::make('Cajero123!'),
+            'rol' => 'cajero',
+            'cargo' => 'Cajero Vespertino',
+            'activo' => true,
+        ])->save();
 
-        User::updateOrCreate(
-            ['email' => 'invitado@patolandia.bo'],
-            [
-                'nombre' => 'Carlos Mendoza',
-                'password' => Hash::make('Invitado123!'),
-                'rol' => 'invitado',
-                'cargo' => null,
-                'activo' => true,
-            ]
-        );
+        $invitado1 = User::firstOrNew(['email' => 'invitado@patolandia.bo']);
+        $invitado1->forceFill([
+            'nombre' => 'Carlos Mendoza',
+            'password' => Hash::make('Invitado123!'),
+            'rol' => 'invitado',
+            'cargo' => null,
+            'activo' => true,
+        ])->save();
 
-        User::updateOrCreate(
-            ['email' => 'lectora@patolandia.bo'],
-            [
-                'nombre' => 'Sofía Paredes',
-                'password' => Hash::make('Invitado123!'),
-                'rol' => 'invitado',
-                'cargo' => null,
-                'activo' => true,
-            ]
-        );
+        $invitado2 = User::firstOrNew(['email' => 'lectora@patolandia.bo']);
+        $invitado2->forceFill([
+            'nombre' => 'Sofía Paredes',
+            'password' => Hash::make('Invitado123!'),
+            'rol' => 'invitado',
+            'cargo' => null,
+            'activo' => true,
+        ])->save();
 
         if (! Turno::query()->exists()) {
             $hoy = CarbonImmutable::today()->toDateString();

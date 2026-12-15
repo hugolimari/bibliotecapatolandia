@@ -91,4 +91,16 @@ class AuthTest extends TestCase
             ->getJson('/api/auth/me')
             ->assertUnauthorized();
     }
+
+    public function test_usuario_desactivado_puede_invocar_logout_para_revocar_su_token(): void
+    {
+        $user = User::factory()->inactivo()->create();
+        $token = $user->createToken('test_token')->plainTextToken;
+
+        $this->withToken($token)
+            ->postJson('/api/auth/logout')
+            ->assertOk();
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
 }

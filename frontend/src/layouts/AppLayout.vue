@@ -126,7 +126,13 @@ async function cerrarSesion() {
 </script>
 
 <template>
-  <div class="flex h-screen w-full overflow-hidden bg-papel text-espresso">
+  <div class="print-shell flex h-screen w-full overflow-hidden bg-papel text-espresso">
+    <a
+      href="#contenido-principal"
+      class="no-print sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-[4px] focus:border focus:border-midnight focus:bg-superficie focus:px-3 focus:py-2 text-sm font-medium text-midnight"
+    >
+      Saltar al contenido
+    </a>
     <!-- Sidebar Desktop (#111B2F, 240px expandido / 68px colapsado) -->
     <aside
       aria-label="Navegación del panel interno"

@@ -153,9 +153,9 @@ function irALibro(libroId) {
           <Sparkles class="h-4 w-4" :stroke-width="1.6" aria-hidden="true" />
         </span>
         <div>
-          <h1 id="asistente-drawer-titulo" class="font-serif text-lg font-semibold leading-tight text-superficie">
+          <h2 id="asistente-drawer-titulo" class="font-serif text-lg font-semibold leading-tight text-superficie">
             Asistente Editorial
-          </h1>
+          </h2>
           <p class="font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-parchment/80">
             Catálogo &amp; Sala de Lectura
           </p>
@@ -204,7 +204,14 @@ function irALibro(libroId) {
       </div>
     </div>
 
-    <div ref="contenedorMensajes" class="scroller-papel flex-1 space-y-3.5 overflow-y-auto bg-papel p-5">
+    <div
+      ref="contenedorMensajes"
+      role="log"
+      aria-live="polite"
+      aria-relevant="additions text"
+      aria-label="Historial de conversación con el asistente"
+      class="scroller-papel flex-1 space-y-3.5 overflow-y-auto bg-papel p-5"
+    >
       <div
         v-for="(msg, index) in mensajes"
         :key="msg.id"

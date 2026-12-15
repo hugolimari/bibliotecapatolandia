@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Usuario\IndexUsuarioRequest;
 use App\Http\Requests\Usuario\StoreUsuarioRequest;
 use App\Http\Requests\Usuario\UpdateUsuarioRequest;
 use App\Models\User;
@@ -17,9 +18,10 @@ class UsuarioController extends Controller
         private readonly UsuarioService $usuarioService
     ) {}
 
-    public function index(Request $request): JsonResponse
+    public function index(IndexUsuarioRequest $request): JsonResponse
     {
-        $usuarios = $this->usuarioService->listar($request->query('rol'));
+        $filtros = $request->validated();
+        $usuarios = $this->usuarioService->listar($filtros['rol'] ?? null);
 
         return response()->json($usuarios);
     }
@@ -38,7 +40,7 @@ class UsuarioController extends Controller
 
     public function update(UpdateUsuarioRequest $request, User $usuario): JsonResponse
     {
-        $actualizado = $this->usuarioService->actualizar($usuario, $request->validated());
+        $actualizado = $this->usuarioService->actualizar($usuario, $request->validated(), $request->user());
 
         return response()->json($actualizado);
     }

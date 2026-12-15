@@ -3,12 +3,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Libro\BuscarPortadaRequest;
+use App\Http\Requests\Libro\IndexLibroRequest;
 use App\Http\Requests\Libro\StoreLibroRequest;
 use App\Http\Requests\Libro\UpdateLibroRequest;
 use App\Models\Libro;
 use App\Services\LibroService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 class LibroController extends Controller
@@ -17,11 +18,9 @@ class LibroController extends Controller
         private readonly LibroService $libroService
     ) {}
 
-    public function index(Request $request): JsonResponse
+    public function index(IndexLibroRequest $request): JsonResponse
     {
-        $libros = $this->libroService->listar(
-            $request->only(['q', 'categoria', 'disponible_venta', 'disponible_sala'])
-        );
+        $libros = $this->libroService->listar($request->validated());
 
         return response()->json($libros);
     }
@@ -61,11 +60,9 @@ class LibroController extends Controller
         ]);
     }
 
-    public function buscarPortada(Request $request): JsonResponse
+    public function buscarPortada(BuscarPortadaRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'isbn' => ['required', 'string', 'max:30'],
-        ]);
+        $validated = $request->validated();
 
         return response()->json(
             $this->libroService->buscarPortadaExterna($validated['isbn'])

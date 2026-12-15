@@ -33,7 +33,18 @@ export const useCatalogoStore = defineStore('catalogo', () => {
     categorias.value = Array.from(conjunto)
   }
 
+  let solicitudActual = 0
+  let controladorActual = null
+
   async function cargarLibros(filtrosPersonalizados = null) {
+    solicitudActual += 1
+    const miSolicitud = solicitudActual
+
+    if (controladorActual) {
+      controladorActual.abort()
+    }
+    controladorActual = new AbortController()
+
     cargando.value = true
     error.value = ''
 
@@ -54,7 +65,13 @@ export const useCatalogoStore = defineStore('catalogo', () => {
     }
 
     try {
-      const { data } = await api.get('/catalogo', { params })
+      const { data } = await api.get('/catalogo', {
+        params,
+        signal: controladorActual.signal,
+      })
+      if (miSolicitud !== solicitudActual) {
+        return libros.value
+      }
       if (!Array.isArray(data)) {
         libros.value = []
         error.value = 'La respuesta del catálogo no tiene el formato esperado.'
@@ -66,11 +83,16 @@ export const useCatalogoStore = defineStore('catalogo', () => {
       }
       return libros.value
     } catch (err) {
+      if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || miSolicitud !== solicitudActual) {
+        return libros.value
+      }
       libros.value = []
       error.value = extraerMensajeError(err, 'No se pudo cargar el catálogo.')
       return []
     } finally {
-      cargando.value = false
+      if (miSolicitud === solicitudActual) {
+        cargando.value = false
+      }
     }
   }
 

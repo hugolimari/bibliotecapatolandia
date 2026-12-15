@@ -12,6 +12,16 @@ class StorePaseRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('nombre_visitante') && is_string($this->input('nombre_visitante'))) {
+            $limpio = trim($this->input('nombre_visitante'));
+            $this->merge([
+                'nombre_visitante' => $limpio === '' ? null : $limpio,
+            ]);
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -19,8 +29,8 @@ class StorePaseRequest extends FormRequest
     {
         return [
             'tipo' => ['required', 'string', Rule::in(['por_hora', 'por_dia', 'mensual'])],
-            'usuario_id' => ['nullable', 'integer', 'exists:users,id'],
-            'nombre_visitante' => ['nullable', 'string', 'max:120'],
+            'usuario_id' => ['nullable', 'integer', 'exists:users,id', 'required_without:nombre_visitante'],
+            'nombre_visitante' => ['nullable', 'string', 'max:120', 'required_without:usuario_id'],
             'minutos_totales' => ['nullable', 'integer', 'min:1', 'max:1440', 'required_if:tipo,por_hora'],
             'metodo_pago' => ['sometimes', 'nullable', 'string', Rule::in(['efectivo', 'tarjeta', 'transferencia', 'qr'])],
         ];

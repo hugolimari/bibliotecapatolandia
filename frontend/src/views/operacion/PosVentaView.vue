@@ -23,6 +23,8 @@ import api, { extraerMensajeError } from '../../services/api'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
 import {
   METODOS_PAGO,
+  aCentavos,
+  deCentavos,
   etiquetaMetodoPago,
   formatearBs,
   formatearFechaHora,
@@ -51,6 +53,8 @@ const dialogComprobanteRef = ref(null)
 
 const ventasRecientes = ref([])
 const cargandoVentas = ref(false)
+const errorVentas = ref('')
+const ventasCargadas = ref(false)
 const drawerHistorialRef = ref(null)
 
 const ticketMovilAbierto = ref(false)
@@ -84,21 +88,23 @@ const totalUnidadesCarrito = computed(() => {
   return carrito.value.reduce((acc, item) => acc + item.cantidad, 0)
 })
 
-const totalCarrito = computed(() => {
+const totalCarritoCentavos = computed(() => {
   return carrito.value.reduce((acc, item) => {
-    return acc + Number(item.libro.precio_venta) * item.cantidad
+    return acc + aCentavos(item.libro.precio_venta) * item.cantidad
   }, 0)
 })
 
-const montoRecibidoNumero = computed(() => {
+const totalCarrito = computed(() => deCentavos(totalCarritoCentavos.value))
+
+const montoRecibidoCentavos = computed(() => {
   if (montoRecibidoInput.value === '' || montoRecibidoInput.value === null) return null
   const val = Number(montoRecibidoInput.value)
-  return Number.isFinite(val) ? val : null
+  return Number.isFinite(val) ? Math.round(val * 100) : null
 })
 
 const cambioCalculado = computed(() => {
-  if (metodoPago.value !== 'efectivo' || montoRecibidoNumero.value === null) return null
-  return montoRecibidoNumero.value - totalCarrito.value
+  if (metodoPago.value !== 'efectivo' || montoRecibidoCentavos.value === null) return null
+  return deCentavos(montoRecibidoCentavos.value - totalCarritoCentavos.value)
 })
 
 const puedeConfirmarVenta = computed(() => {
@@ -190,11 +196,13 @@ async function cargarLibros() {
 
 async function cargarVentasRecientes() {
   cargandoVentas.value = true
+  errorVentas.value = ''
   try {
-    const { data } = await api.get('/ventas')
-    ventasRecientes.value = Array.isArray(data) ? data.slice(0, 20) : []
-  } catch {
-    ventasRecientes.value = []
+    const { data } = await api.get('/ventas', { params: { limit: 20 } })
+    ventasRecientes.value = Array.isArray(data) ? data : []
+    ventasCargadas.value = true
+  } catch (err) {
+    errorVentas.value = extraerMensajeError(err, 'No se pudo cargar el historial de ventas recientes.')
   } finally {
     cargandoVentas.value = false
   }
@@ -263,7 +271,11 @@ async function confirmarVenta() {
 
     mostrarToast(data, cambioAlCobrar)
 
-    await Promise.all([cargarLibros(), cargarVentasRecientes(), cajaStore.cargarCajaActual()])
+    const refrescos = [cargarLibros(), cajaStore.cargarCajaActual()]
+    if (ventasCargadas.value) {
+      refrescos.push(cargarVentasRecientes())
+    }
+    await Promise.all(refrescos)
   } catch (err) {
     errorVenta.value = extraerMensajeError(err, 'No se pudo completar la venta.')
   } finally {
@@ -299,7 +311,6 @@ onMounted(() => {
     cajaStore.cargarCajaActual()
   }
   cargarLibros()
-  cargarVentasRecientes()
   window.addEventListener('keydown', manejarAtajosTeclado)
 })
 
@@ -310,7 +321,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-papel">
+  <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-papel print:block print:h-auto print:overflow-visible">
     <!-- Toast discreto de confirmación (arriba a la derecha, nunca bloquea el botón Cobrar) -->
     <div
       v-if="toastVenta"
@@ -373,7 +384,7 @@ onBeforeUnmount(() => {
             >
               <Clock class="h-3.5 w-3.5 text-mist" :stroke-width="1.75" aria-hidden="true" />
               <span class="hidden sm:inline">Ventas recientes</span>
-              <span class="font-mono text-[0.6875rem] text-mist">({{ ventasRecientes.length }})</span>
+              <span v-if="ventasCargadas" class="font-mono text-[0.6875rem] text-mist">({{ ventasRecientes.length }})</span>
             </button>
 
             <button
@@ -675,7 +686,7 @@ onBeforeUnmount(() => {
                   </p>
                 </div>
                 <span class="shrink-0 font-mono text-xs font-semibold text-espresso">
-                  {{ formatearBs(Number(item.libro.precio_venta) * item.cantidad) }}
+                  {{ formatearBs(deCentavos(aCentavos(item.libro.precio_venta) * item.cantidad)) }}
                 </span>
               </div>
 
@@ -908,22 +919,45 @@ onBeforeUnmount(() => {
               <div class="flex items-center gap-1">
                 <button
                   type="button"
+                  aria-label="Disminuir cantidad"
                   class="inline-flex h-6 w-6 items-center justify-center rounded-[4px] border border-borde-fuerte bg-papel"
                   @click="cambiarCantidad(item.libro.id, -1)"
                 >
-                  <Minus class="h-3 w-3" />
+                  <Minus class="h-3 w-3" aria-hidden="true" />
                 </button>
                 <span class="w-6 text-center font-mono text-xs font-semibold">{{ item.cantidad }}</span>
                 <button
                   type="button"
+                  aria-label="Aumentar cantidad"
                   :disabled="item.cantidad >= item.libro.stock_venta"
                   class="inline-flex h-6 w-6 items-center justify-center rounded-[4px] border border-borde-fuerte bg-papel disabled:opacity-40"
                   @click="cambiarCantidad(item.libro.id, 1)"
                 >
-                  <Plus class="h-3 w-3" />
+                  <Plus class="h-3 w-3" aria-hidden="true" />
                 </button>
               </div>
             </div>
+          </div>
+
+          <!-- Cliente opcional compacto (móvil) -->
+          <div class="border-t border-borde pt-2.5">
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 font-mono text-[0.6875rem] text-mist transition-colors hover:text-espresso"
+              @click="mostrarClienteId = !mostrarClienteId"
+            >
+              <User class="h-3 w-3" :stroke-width="1.75" aria-hidden="true" />
+              <span>{{ mostrarClienteId || clienteIdInput ? 'Ocultar cliente registrado' : '+ Asociar ID de cliente (opcional)' }}</span>
+            </button>
+            <input
+              v-if="mostrarClienteId || clienteIdInput"
+              v-model="clienteIdInput"
+              type="number"
+              min="1"
+              placeholder="ID de cliente registrado"
+              aria-label="ID de cliente registrado (opcional)"
+              class="input-editorial mt-1.5 py-1.5 font-mono text-xs"
+            />
           </div>
 
           <div class="grid grid-cols-4 gap-1 border-t border-borde pt-2.5">
@@ -943,19 +977,66 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <div v-if="metodoPago === 'efectivo'" class="flex items-center justify-between gap-2">
-            <span class="font-mono text-xs text-mist">Recibido:</span>
-            <input
-              v-model="montoRecibidoInput"
-              type="number"
-              step="0.50"
-              min="0"
-              placeholder="0.00"
-              class="input-editorial w-28 py-1 text-right font-mono text-xs"
-            />
-            <span v-if="cambioCalculado !== null && cambioCalculado >= 0" class="font-mono text-xs font-semibold text-exito">
-              Cambio: {{ formatearBs(cambioCalculado) }}
-            </span>
+          <div v-if="metodoPago === 'efectivo'" class="space-y-2 border-t border-borde pt-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <label for="pos-monto-recibido-movil" class="font-mono text-xs uppercase tracking-wider text-mist">
+                Recibido (Bs)
+              </label>
+              <input
+                id="pos-monto-recibido-movil"
+                v-model="montoRecibidoInput"
+                type="number"
+                step="0.50"
+                min="0"
+                placeholder="0.00"
+                class="input-editorial w-28 py-1 text-right font-mono text-xs font-semibold"
+              />
+            </div>
+
+            <div class="grid grid-cols-4 gap-1">
+              <button
+                type="button"
+                :disabled="totalCarrito <= 0"
+                class="rounded-[4px] border border-borde-fuerte bg-papel py-1 font-mono text-[0.6875rem] font-medium text-espresso disabled:opacity-40"
+                @click="fijarDenominacion('exacto')"
+              >
+                Exacto
+              </button>
+              <button
+                type="button"
+                class="rounded-[4px] border border-borde-fuerte bg-papel py-1 font-mono text-[0.6875rem] font-medium text-espresso"
+                @click="fijarDenominacion(50)"
+              >
+                Bs 50
+              </button>
+              <button
+                type="button"
+                class="rounded-[4px] border border-borde-fuerte bg-papel py-1 font-mono text-[0.6875rem] font-medium text-espresso"
+                @click="fijarDenominacion(100)"
+              >
+                Bs 100
+              </button>
+              <button
+                type="button"
+                class="rounded-[4px] border border-borde-fuerte bg-papel py-1 font-mono text-[0.6875rem] font-medium text-espresso"
+                @click="fijarDenominacion(200)"
+              >
+                Bs 200
+              </button>
+            </div>
+
+            <div
+              v-if="cambioCalculado !== null && totalCarrito > 0"
+              class="flex items-center justify-between rounded-[2px] border px-2.5 py-1.5 font-mono text-xs"
+              :class="
+                cambioCalculado >= 0
+                  ? 'border-exito-borde bg-exito-fondo text-exito'
+                  : 'border-advertencia-borde bg-advertencia-fondo text-advertencia'
+              "
+            >
+              <span>{{ cambioCalculado >= 0 ? 'Cambio a entregar' : 'Monto faltante' }}</span>
+              <strong class="font-semibold">{{ formatearBs(Math.abs(cambioCalculado)) }}</strong>
+            </div>
           </div>
 
           <button
@@ -1009,9 +1090,9 @@ onBeforeUnmount(() => {
               <CheckCircle2 class="h-3 w-3" :stroke-width="1.75" aria-hidden="true" />
               <span>Venta registrada</span>
             </span>
-            <h1 id="dialog-comprobante-titulo" class="mt-2 font-serif text-2xl font-semibold text-espresso">
+            <h2 id="dialog-comprobante-titulo" class="mt-2 font-serif text-2xl font-semibold text-espresso">
               Comprobante <span class="font-mono text-lg">#{{ comprobanteVenta.id }}</span>
-            </h1>
+            </h2>
             <p class="mt-0.5 font-mono text-[0.6875rem] text-mist">
               {{ formatearFechaHora(comprobanteVenta.fecha) }} ·
               {{ etiquetaMetodoPago(comprobanteVenta.metodo_pago) }} ·
@@ -1076,9 +1157,9 @@ onBeforeUnmount(() => {
     >
       <header class="flex shrink-0 items-center justify-between border-b border-borde bg-papel px-5 py-4">
         <div>
-          <h1 id="drawer-historial-titulo" class="font-serif text-xl font-semibold text-espresso">
+          <h2 id="drawer-historial-titulo" class="font-serif text-xl font-semibold text-espresso">
             Ventas recientes
-          </h1>
+          </h2>
           <p class="text-xs text-mist">
             {{ authStore.esCajero ? 'Tus operaciones registradas' : 'Historial global reciente' }}
           </p>
@@ -1105,6 +1186,9 @@ onBeforeUnmount(() => {
       </header>
 
       <div class="scroller-papel flex-1 overflow-y-auto p-5">
+        <div v-if="errorVentas" role="alert" class="alerta-error mb-4 text-xs">
+          {{ errorVentas }}
+        </div>
         <div v-if="cargandoVentas" class="py-10 text-center font-mono text-xs text-mist">
           Cargando historial...
         </div>

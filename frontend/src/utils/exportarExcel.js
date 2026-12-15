@@ -1,24 +1,36 @@
 import ExcelJS from 'exceljs'
 import {
+  aCentavos,
+  deCentavos,
   etiquetaMetodoPago,
   etiquetaOrigenMovimiento,
   formatearFecha,
   formatearFechaHora,
 } from './format.js'
 
-const COLOR_VERDE = 'FF1B4332'
-const COLOR_CREMA = 'FFFAF8F5'
-const COLOR_BORDE = 'FFE7E2D8'
-const COLOR_TEXTO = 'FF1C1917'
-const COLOR_SUBTEXTO = 'FF57534E'
-const COLOR_ALERTA_FONDO = 'FFFEF3C7'
+const COLOR_MIDNIGHT = 'FF111B2F'
+const COLOR_PARCHMENT = 'FFCDB58E'
+const COLOR_PAPEL = 'FFFAF7F0'
+const COLOR_BORDE = 'FFE2D9C8'
+const COLOR_ESPRESSO = 'FF2A1B15'
+const COLOR_MIST = 'FF5C514B'
+const COLOR_ALERTA_FONDO = 'FFFDF2E9'
 
 const FORMATO_MONEDA = '"Bs" #,##0.00'
 const FORMATO_ENTERO = '#,##0'
 
 function aNumero(valor) {
   const num = Number(valor ?? 0)
-  return Number.isNaN(num) ? 0 : num
+  return Number.isFinite(num) ? num : 0
+}
+
+function sumarMontosCentavos(items, selector) {
+  const totalCentavos = items.reduce((acc, item) => acc + aCentavos(selector(item)), 0)
+  return deCentavos(totalCentavos)
+}
+
+function celdaConFormato(valor, numFmt) {
+  return { __valor: valor, __numFmt: numFmt }
 }
 
 function formatearPeriodo(filtros) {
@@ -53,14 +65,14 @@ function estilizarEncabezadoHoja(hoja, titulo, subtitulo, columnasSpan) {
   hoja.mergeCells(1, 1, 1, ultimaCol)
   const fila1 = hoja.getCell(1, 1)
   fila1.value = `Biblioteca Patolandia — ${titulo}`
-  fila1.font = { name: 'Calibri', size: 14, bold: true, color: { argb: COLOR_VERDE } }
+  fila1.font = { name: 'Calibri', size: 14, bold: true, color: { argb: COLOR_MIDNIGHT } }
   fila1.alignment = { vertical: 'middle', horizontal: 'left' }
   hoja.getRow(1).height = 24
 
   hoja.mergeCells(2, 1, 2, ultimaCol)
   const fila2 = hoja.getCell(2, 1)
   fila2.value = `${subtitulo} | Emitido: ${formatearFechaHora(new Date().toISOString())}`
-  fila2.font = { name: 'Calibri', size: 10, color: { argb: COLOR_SUBTEXTO } }
+  fila2.font = { name: 'Calibri', size: 10, color: { argb: COLOR_MIST } }
   fila2.alignment = { vertical: 'middle', horizontal: 'left' }
   hoja.getRow(2).height = 18
 
@@ -74,7 +86,7 @@ function escribirBloqueTabla(hoja, filaInicio, { tituloSeccion, columnas, filas,
     hoja.mergeCells(filaActual, 1, filaActual, columnas.length)
     const celdaTitulo = hoja.getCell(filaActual, 1)
     celdaTitulo.value = tituloSeccion
-    celdaTitulo.font = { name: 'Calibri', size: 11, bold: true, color: { argb: COLOR_TEXTO } }
+    celdaTitulo.font = { name: 'Calibri', size: 11, bold: true, color: { argb: COLOR_ESPRESSO } }
     hoja.getRow(filaActual).height = 20
     filaActual += 1
   }
@@ -84,14 +96,14 @@ function escribirBloqueTabla(hoja, filaInicio, { tituloSeccion, columnas, filas,
   columnas.forEach((col, idx) => {
     const cell = rowHeader.getCell(idx + 1)
     cell.value = col.header
-    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } }
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR_VERDE } }
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: COLOR_PARCHMENT } }
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR_MIDNIGHT } }
     cell.alignment = {
       vertical: 'middle',
       horizontal: col.align || 'left',
       wrapText: true,
     }
-    aplicarBordeCelda(cell, COLOR_VERDE)
+    aplicarBordeCelda(cell, COLOR_MIDNIGHT)
   })
   filaActual += 1
 
@@ -99,7 +111,7 @@ function escribirBloqueTabla(hoja, filaInicio, { tituloSeccion, columnas, filas,
     hoja.mergeCells(filaActual, 1, filaActual, columnas.length)
     const emptyCell = hoja.getCell(filaActual, 1)
     emptyCell.value = 'Sin registros para el criterio seleccionado.'
-    emptyCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: COLOR_SUBTEXTO } }
+    emptyCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: COLOR_MIST } }
     emptyCell.alignment = { vertical: 'middle', horizontal: 'center' }
     hoja.getRow(filaActual).height = 20
     aplicarBordeCelda(emptyCell)
@@ -112,19 +124,23 @@ function escribirBloqueTabla(hoja, filaInicio, { tituloSeccion, columnas, filas,
 
       columnas.forEach((col, idxCol) => {
         const cell = row.getCell(idxCol + 1)
-        const valor = datosFila[idxCol]
+        const bruto = datosFila[idxCol]
+        const esEnvuelto = bruto !== null && typeof bruto === 'object' && '__valor' in bruto
+        const valor = esEnvuelto ? bruto.__valor : bruto
+        const formato = esEnvuelto ? bruto.__numFmt : col.numFmt
+
         cell.value = valor
-        cell.font = { name: 'Calibri', size: 10, color: { argb: COLOR_TEXTO } }
+        cell.font = { name: 'Calibri', size: 10, color: { argb: COLOR_ESPRESSO } }
         if (fondoZebra) {
-          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR_CREMA } }
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR_PAPEL } }
         }
         cell.alignment = {
           vertical: 'middle',
           horizontal: col.align || 'left',
           wrapText: Boolean(col.wrapText),
         }
-        if (col.numFmt && typeof valor === 'number') {
-          cell.numFmt = col.numFmt
+        if (formato && typeof valor === 'number') {
+          cell.numFmt = formato
         }
         aplicarBordeCelda(cell)
       })
@@ -139,13 +155,13 @@ function escribirBloqueTabla(hoja, filaInicio, { tituloSeccion, columnas, filas,
       const cell = row.getCell(idxCol + 1)
       const valor = filaTotal[idxCol]
       cell.value = valor
-      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: COLOR_TEXTO } }
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR_CREMA } }
+      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: COLOR_MIDNIGHT } }
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR_PAPEL } }
       cell.alignment = { vertical: 'middle', horizontal: col.align || 'left' }
       if (col.numFmt && typeof valor === 'number') {
         cell.numFmt = col.numFmt
       }
-      aplicarBordeCelda(cell, COLOR_VERDE)
+      aplicarBordeCelda(cell, COLOR_PARCHMENT)
     })
     filaActual += 1
   }
@@ -179,18 +195,15 @@ function construirExcelVentas(workbook, datos) {
     tituloSeccion: 'Indicadores Generales',
     columnas: [
       { header: 'Indicador', align: 'left' },
-      { header: 'Valor', align: 'right', numFmt: FORMATO_MONEDA },
+      { header: 'Valor', align: 'right' },
     ],
     filas: [
-      ['Total de ventas realizadas', aNumero(datos.resumen?.total_ventas)],
-      ['Monto total vendido', aNumero(datos.resumen?.monto_total)],
-      ['Unidades vendidas', aNumero(datos.resumen?.unidades_vendidas)],
-      ['Ticket promedio', aNumero(datos.resumen?.ticket_promedio)],
+      ['Total de ventas realizadas', celdaConFormato(aNumero(datos.resumen?.total_ventas), FORMATO_ENTERO)],
+      ['Monto total vendido', celdaConFormato(aNumero(datos.resumen?.monto_total), FORMATO_MONEDA)],
+      ['Unidades vendidas', celdaConFormato(aNumero(datos.resumen?.unidades_vendidas), FORMATO_ENTERO)],
+      ['Ticket promedio', celdaConFormato(aNumero(datos.resumen?.ticket_promedio), FORMATO_MONEDA)],
     ],
   })
-  // Ajustar formato entero en las filas de conteo (filas 6 y 8)
-  hojaResumen.getCell(6, 2).numFmt = FORMATO_ENTERO
-  hojaResumen.getCell(8, 2).numFmt = FORMATO_ENTERO
 
   const metodos = datos.por_metodo_pago ?? []
   fila = escribirBloqueTabla(hojaResumen, fila, {
@@ -209,7 +222,7 @@ function construirExcelVentas(workbook, datos) {
       ? [
           'Total',
           metodos.reduce((acc, m) => acc + aNumero(m.cantidad_ventas), 0),
-          metodos.reduce((acc, m) => acc + aNumero(m.monto_total), 0),
+          sumarMontosCentavos(metodos, (m) => m.monto_total),
         ]
       : null,
   })
@@ -231,7 +244,7 @@ function construirExcelVentas(workbook, datos) {
       ? [
           'Total',
           categorias.reduce((acc, c) => acc + aNumero(c.unidades_vendidas), 0),
-          categorias.reduce((acc, c) => acc + aNumero(c.monto_total), 0),
+          sumarMontosCentavos(categorias, (c) => c.monto_total),
         ]
       : null,
   })
@@ -269,7 +282,7 @@ function construirExcelVentas(workbook, datos) {
           '',
           '',
           topLibros.reduce((acc, l) => acc + aNumero(l.unidades_vendidas), 0),
-          topLibros.reduce((acc, l) => acc + aNumero(l.monto_total), 0),
+          sumarMontosCentavos(topLibros, (l) => l.monto_total),
         ]
       : null,
   })
@@ -296,7 +309,7 @@ function construirExcelVentas(workbook, datos) {
       ? [
           'Total',
           porDia.reduce((acc, d) => acc + aNumero(d.cantidad_ventas), 0),
-          porDia.reduce((acc, d) => acc + aNumero(d.monto_total), 0),
+          sumarMontosCentavos(porDia, (d) => d.monto_total),
         ]
       : null,
   })
@@ -316,18 +329,17 @@ function construirExcelInventario(workbook, datos) {
     tituloSeccion: 'Indicadores Generales',
     columnas: [
       { header: 'Indicador', align: 'left' },
-      { header: 'Valor', align: 'right', numFmt: FORMATO_ENTERO },
+      { header: 'Valor', align: 'right' },
     ],
     filas: [
-      ['Total de títulos registrados', aNumero(datos.resumen?.total_titulos)],
-      ['Unidades disponibles para venta', aNumero(datos.resumen?.total_unidades_venta)],
-      ['Unidades en sala de lectura', aNumero(datos.resumen?.total_unidades_sala)],
-      ['Valorización de inventario de venta (Bs)', aNumero(datos.resumen?.valor_inventario_venta)],
-      [`Títulos con bajo stock (<= ${umbral} unid.)`, aNumero(datos.resumen?.libros_bajo_stock_count)],
-      ['Títulos sin stock para venta (0 unid.)', aNumero(datos.resumen?.libros_sin_stock_venta_count)],
+      ['Total de títulos registrados', celdaConFormato(aNumero(datos.resumen?.total_titulos), FORMATO_ENTERO)],
+      ['Unidades disponibles para venta', celdaConFormato(aNumero(datos.resumen?.total_unidades_venta), FORMATO_ENTERO)],
+      ['Unidades en sala de lectura', celdaConFormato(aNumero(datos.resumen?.total_unidades_sala), FORMATO_ENTERO)],
+      ['Valorización de inventario de venta (Bs)', celdaConFormato(aNumero(datos.resumen?.valor_inventario_venta), FORMATO_MONEDA)],
+      [`Títulos con bajo stock (<= ${umbral} unid.)`, celdaConFormato(aNumero(datos.resumen?.libros_bajo_stock_count), FORMATO_ENTERO)],
+      ['Títulos sin stock para venta (0 unid.)', celdaConFormato(aNumero(datos.resumen?.libros_sin_stock_venta_count), FORMATO_ENTERO)],
     ],
   })
-  hojaResumen.getCell(9, 2).numFmt = FORMATO_MONEDA
   ajustarAnchosColumnas(hojaResumen, [42, 22])
 
   // Hoja 2: Por Categoría
@@ -356,7 +368,7 @@ function construirExcelInventario(workbook, datos) {
           categorias.reduce((acc, c) => acc + aNumero(c.titulos), 0),
           categorias.reduce((acc, c) => acc + aNumero(c.unidades_venta), 0),
           categorias.reduce((acc, c) => acc + aNumero(c.unidades_sala), 0),
-          categorias.reduce((acc, c) => acc + aNumero(c.valor_inventario_venta), 0),
+          sumarMontosCentavos(categorias, (c) => c.valor_inventario_venta),
         ]
       : null,
   })
@@ -416,21 +428,18 @@ function construirExcelCaja(workbook, datos) {
     tituloSeccion: 'Resumen de Arqueos',
     columnas: [
       { header: 'Indicador', align: 'left' },
-      { header: 'Valor', align: 'right', numFmt: FORMATO_MONEDA },
+      { header: 'Valor', align: 'right' },
     ],
     filas: [
-      ['Total de cajas', aNumero(datos.resumen?.total_cajas)],
-      ['Cajas abiertas', aNumero(datos.resumen?.cajas_abiertas)],
-      ['Cajas cerradas', aNumero(datos.resumen?.cajas_cerradas)],
-      ['Monto inicial acumulado', aNumero(datos.resumen?.total_monto_inicial)],
-      ['Esperado acumulado (efectivo)', aNumero(datos.resumen?.total_monto_esperado)],
-      ['Declarado acumulado', aNumero(datos.resumen?.total_monto_final_declarado)],
-      ['Diferencia acumulada', aNumero(datos.resumen?.diferencia_acumulada)],
+      ['Total de cajas', celdaConFormato(aNumero(datos.resumen?.total_cajas), FORMATO_ENTERO)],
+      ['Cajas abiertas', celdaConFormato(aNumero(datos.resumen?.cajas_abiertas), FORMATO_ENTERO)],
+      ['Cajas cerradas', celdaConFormato(aNumero(datos.resumen?.cajas_cerradas), FORMATO_ENTERO)],
+      ['Monto inicial acumulado', celdaConFormato(aNumero(datos.resumen?.total_monto_inicial), FORMATO_MONEDA)],
+      ['Esperado acumulado (efectivo)', celdaConFormato(aNumero(datos.resumen?.total_monto_esperado), FORMATO_MONEDA)],
+      ['Declarado acumulado', celdaConFormato(aNumero(datos.resumen?.total_monto_final_declarado), FORMATO_MONEDA)],
+      ['Diferencia acumulada', celdaConFormato(aNumero(datos.resumen?.diferencia_acumulada), FORMATO_MONEDA)],
     ],
   })
-  hojaResumen.getCell(6, 2).numFmt = FORMATO_ENTERO
-  hojaResumen.getCell(7, 2).numFmt = FORMATO_ENTERO
-  hojaResumen.getCell(8, 2).numFmt = FORMATO_ENTERO
 
   const metodos = datos.por_metodo_pago ?? []
   fila = escribirBloqueTabla(hojaResumen, fila, {
@@ -450,9 +459,9 @@ function construirExcelCaja(workbook, datos) {
     filaTotal: metodos.length > 0
       ? [
           'Total',
-          metodos.reduce((acc, m) => acc + aNumero(m.ingresos), 0),
-          metodos.reduce((acc, m) => acc + aNumero(m.egresos), 0),
-          metodos.reduce((acc, m) => acc + aNumero(m.neto), 0),
+          sumarMontosCentavos(metodos, (m) => m.ingresos),
+          sumarMontosCentavos(metodos, (m) => m.egresos),
+          sumarMontosCentavos(metodos, (m) => m.neto),
         ]
       : null,
   })
@@ -476,8 +485,8 @@ function construirExcelCaja(workbook, datos) {
       ? [
           'Total',
           origenes.reduce((acc, o) => acc + aNumero(o.cantidad_movimientos), 0),
-          origenes.reduce((acc, o) => acc + aNumero(o.ingresos), 0),
-          origenes.reduce((acc, o) => acc + aNumero(o.egresos), 0),
+          sumarMontosCentavos(origenes, (o) => o.ingresos),
+          sumarMontosCentavos(origenes, (o) => o.egresos),
         ]
       : null,
   })
@@ -566,5 +575,5 @@ export async function exportarReporteExcel(tipo, datos) {
   document.body.appendChild(enlace)
   enlace.click()
   document.body.removeChild(enlace)
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

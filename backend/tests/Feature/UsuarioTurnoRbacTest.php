@@ -188,4 +188,72 @@ class UsuarioTurnoRbacTest extends TestCase
         $this->getJson('/api/turnos?fecha=invalida')->assertUnprocessable();
         $this->getJson('/api/ventas?desde=invalida')->assertUnprocessable();
     }
+
+    public function test_usuario_revoca_tokens_al_desactivar_impide_autodegradacion_y_limpia_cargo_invitado(): void
+    {
+        $gerente = User::factory()->gerente()->create();
+        $cajero = User::factory()->cajero()->create();
+        $cajero->createToken('sesion_cajero');
+
+        Sanctum::actingAs($gerente);
+
+        // Impide autodesactivación y autodegradación de rol
+        $this->putJson("/api/usuarios/{$gerente->id}", ['activo' => false])
+            ->assertUnprocessable();
+        $this->putJson("/api/usuarios/{$gerente->id}", ['rol' => 'cajero'])
+            ->assertUnprocessable();
+
+        // Al cambiar a invitado, limpia cargo y revoca tokens existentes
+        $this->putJson("/api/usuarios/{$cajero->id}", [
+            'rol' => 'invitado',
+            'cargo' => 'Cargo ignorado',
+        ])->assertOk()
+            ->assertJsonPath('rol', 'invitado')
+            ->assertJsonPath('cargo', null);
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_turnos_aceptan_his_rechazan_inactivos_y_solapamientos(): void
+    {
+        $gerente = User::factory()->gerente()->create();
+        $cajero = User::factory()->cajero()->create();
+        $cajeroInactivo = User::factory()->cajero()->inactivo()->create();
+
+        Sanctum::actingAs($gerente);
+
+        // Rechaza empleado inactivo
+        $this->postJson('/api/turnos', [
+            'empleado_id' => $cajeroInactivo->id,
+            'fecha' => '2026-12-15',
+            'hora_inicio' => '08:00:00',
+            'hora_fin' => '12:00:00',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['empleado_id']);
+
+        // Acepta formato H:i:s
+        $this->postJson('/api/turnos', [
+            'empleado_id' => $cajero->id,
+            'fecha' => '2026-12-15',
+            'hora_inicio' => '08:00:00',
+            'hora_fin' => '14:00:00',
+        ])->assertCreated();
+
+        // Rechaza solapamiento en la misma fecha
+        $this->postJson('/api/turnos', [
+            'empleado_id' => $cajero->id,
+            'fecha' => '2026-12-15',
+            'hora_inicio' => '13:00',
+            'hora_fin' => '18:00',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['hora_inicio']);
+
+        // Permite turno contiguo (14:00 a 20:00)
+        $this->postJson('/api/turnos', [
+            'empleado_id' => $cajero->id,
+            'fecha' => '2026-12-15',
+            'hora_inicio' => '14:00',
+            'hora_fin' => '20:00',
+        ])->assertCreated();
+    }
 }

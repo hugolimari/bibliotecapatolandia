@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS libros (
     autor VARCHAR(150) NOT NULL,
     categoria VARCHAR(100) NOT NULL,
     descripcion TEXT,
+    portada_url VARCHAR(500),
     precio_venta NUMERIC(10, 2) NOT NULL,
     stock_venta INTEGER NOT NULL DEFAULT 0,
     stock_sala INTEGER NOT NULL DEFAULT 0,
@@ -82,6 +83,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_cajas_empleado_abierta
     ON cajas (empleado_id)
     WHERE abierta = true;
 
+CREATE INDEX IF NOT EXISTS idx_cajas_fecha_apertura
+    ON cajas (fecha_apertura);
+
 -- -----------------------------------------------------------------------------
 -- 5. Ventas POS y Detalle de Ventas
 -- -----------------------------------------------------------------------------
@@ -98,6 +102,12 @@ CREATE TABLE IF NOT EXISTS ventas (
 CREATE INDEX IF NOT EXISTS ventas_fecha_index
     ON ventas (fecha);
 
+CREATE INDEX IF NOT EXISTS idx_ventas_cajero_id
+    ON ventas (cajero_id);
+
+CREATE INDEX IF NOT EXISTS idx_ventas_caja_id
+    ON ventas (caja_id);
+
 CREATE TABLE IF NOT EXISTS detalle_ventas (
     id BIGSERIAL PRIMARY KEY,
     venta_id BIGINT NOT NULL REFERENCES ventas(id) ON DELETE CASCADE,
@@ -107,6 +117,12 @@ CREATE TABLE IF NOT EXISTS detalle_ventas (
     subtotal NUMERIC(10, 2) NOT NULL,
     CONSTRAINT chk_detalle_ventas_cantidad CHECK (cantidad > 0)
 );
+
+CREATE INDEX IF NOT EXISTS idx_detalle_ventas_venta_id
+    ON detalle_ventas (venta_id);
+
+CREATE INDEX IF NOT EXISTS idx_detalle_ventas_libro_id
+    ON detalle_ventas (libro_id);
 
 -- -----------------------------------------------------------------------------
 -- 6. Pases de Sala de Lectura
@@ -128,6 +144,9 @@ CREATE TABLE IF NOT EXISTS pases_lectura (
     CONSTRAINT chk_pases_lectura_estado CHECK (estado IN ('emitido', 'activo', 'pausado', 'cancelado', 'expirado'))
 );
 
+CREATE INDEX IF NOT EXISTS idx_pases_lectura_estado_fin
+    ON pases_lectura (estado, fecha_fin_vigencia);
+
 -- -----------------------------------------------------------------------------
 -- 7. Movimientos de Caja (Ingresos por venta/pase y egresos/ajustes)
 -- -----------------------------------------------------------------------------
@@ -144,6 +163,9 @@ CREATE TABLE IF NOT EXISTS movimientos_caja (
     CONSTRAINT chk_movimientos_caja_tipo CHECK (tipo_movimiento IN ('ingreso', 'egreso')),
     CONSTRAINT chk_movimientos_caja_origen CHECK (origen_tipo IN ('venta', 'pase_lectura', 'ajuste'))
 );
+
+CREATE INDEX IF NOT EXISTS idx_movimientos_caja_caja_id
+    ON movimientos_caja (caja_id);
 
 -- -----------------------------------------------------------------------------
 -- 8. Predicciones de Demanda (IA)

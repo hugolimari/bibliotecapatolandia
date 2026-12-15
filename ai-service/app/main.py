@@ -1,13 +1,29 @@
 from contextlib import asynccontextmanager
+import hmac
 from typing import Any, AsyncIterator
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.config import settings
 from app.db import close_db_pool
 from app.services.chatbot import answer_chat
 from app.services.predictor import predict_demand
+
+
+def verify_internal_token(
+    x_internal_token: str | None = Header(default=None, alias="X-Internal-Token"),
+) -> None:
+    """Valida el secreto compartido X-Internal-Token cuando está configurado en entorno."""
+    expected = settings.internal_api_token.strip()
+    if not expected:
+        return
+
+    if not x_internal_token or not hmac.compare_digest(x_internal_token.strip(), expected):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token interno inválido o ausente.",
+        )
 
 
 class PredictRequest(BaseModel):
@@ -85,14 +101,22 @@ def health() -> dict[str, str]:
     }
 
 
-@app.post("/predict", response_model=list[PrediccionItem])
+@app.post(
+    "/predict",
+    response_model=list[PrediccionItem],
+    dependencies=[Depends(verify_internal_token)],
+)
 def predict(payload: PredictRequest | None = None) -> list[dict[str, Any]]:
     """Predice demanda mensual por libro usando historial de ventas en PostgreSQL."""
     periodo = payload.periodo_objetivo if payload else None
     return predict_demand(periodo)
 
 
-@app.post("/chat", response_model=ChatResponse)
+@app.post(
+    "/chat",
+    response_model=ChatResponse,
+    dependencies=[Depends(verify_internal_token)],
+)
 def chat(payload: ChatRequest) -> dict[str, Any]:
     """Responde consultas de catálogo y tarifas con NLP local, SQL real y fallback determinístico."""
     tarifas_dict = payload.tarifas.model_dump() if payload.tarifas else None

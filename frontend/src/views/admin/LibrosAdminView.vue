@@ -446,9 +446,9 @@ onBeforeUnmount(() => {
       @click="manejarClickBackdrop($event, dialogFormRef, limpiarEstadoPortada)"
     >
       <div class="flex items-center justify-between border-b border-borde pb-3">
-        <h1 id="dialog-libro-titulo" class="font-serif text-2xl font-semibold text-espresso">
+        <h2 id="dialog-libro-titulo" class="font-serif text-2xl font-semibold text-espresso">
           {{ modoEdicion ? 'Editar libro' : 'Registrar nuevo libro' }}
-        </h1>
+        </h2>
         <button
           type="button"
           class="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-borde-fuerte text-espresso hover:bg-papel-alt"
@@ -643,9 +643,9 @@ onBeforeUnmount(() => {
       @cancel="manejarCancelDialogo($event, dialogEliminarRef, limpiarLibroAEliminar)"
       @click="manejarClickBackdrop($event, dialogEliminarRef, limpiarLibroAEliminar)"
     >
-      <h1 id="dialog-eliminar-libro-titulo" class="font-serif text-2xl font-semibold text-espresso">
+      <h2 id="dialog-eliminar-libro-titulo" class="font-serif text-2xl font-semibold text-espresso">
         ¿Eliminar libro?
-      </h1>
+      </h2>
       <p class="mt-2 text-sm text-mist">
         Se eliminará <strong class="font-semibold text-espresso">{{ libroAEliminar?.titulo }}</strong>.
         Si posee ventas o registros asociados, el sistema impedirá su eliminación.

@@ -6,6 +6,8 @@ import api, { extraerMensajeError } from '../../services/api'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
 import {
   METODOS_PAGO,
+  aCentavos,
+  deCentavos,
   etiquetaMetodoPago,
   etiquetaOrigenMovimiento,
   formatearBs,
@@ -33,30 +35,30 @@ const formMovimiento = reactive({
 const enviandoMovimiento = ref(false)
 
 const resumenVivo = computed(() => {
-  let ingresosEfectivo = 0
-  let egresosEfectivo = 0
-  let ingresosTotales = 0
-  let egresosTotales = 0
+  let ingresosEfectivoCents = 0
+  let egresosEfectivoCents = 0
+  let ingresosTotalesCents = 0
+  let egresosTotalesCents = 0
 
   for (const m of movimientos.value) {
-    const monto = Number(m.monto || 0)
+    const montoCents = aCentavos(m.monto)
     const esEfectivo = (m.metodo_pago || 'efectivo') === 'efectivo'
     if (m.tipo_movimiento === 'ingreso') {
-      ingresosTotales += monto
-      if (esEfectivo) ingresosEfectivo += monto
+      ingresosTotalesCents += montoCents
+      if (esEfectivo) ingresosEfectivoCents += montoCents
     } else {
-      egresosTotales += monto
-      if (esEfectivo) egresosEfectivo += monto
+      egresosTotalesCents += montoCents
+      if (esEfectivo) egresosEfectivoCents += montoCents
     }
   }
 
-  const inicial = Number(cajaStore.cajaActual?.monto_inicial || 0)
+  const inicialCents = aCentavos(cajaStore.cajaActual?.monto_inicial)
   return {
-    ingresosEfectivo,
-    egresosEfectivo,
-    efectivoEsperadoEstimado: inicial + ingresosEfectivo - egresosEfectivo,
-    ingresosTotales,
-    egresosTotales,
+    ingresosEfectivo: deCentavos(ingresosEfectivoCents),
+    egresosEfectivo: deCentavos(egresosEfectivoCents),
+    efectivoEsperadoEstimado: deCentavos(inicialCents + ingresosEfectivoCents - egresosEfectivoCents),
+    ingresosTotales: deCentavos(ingresosTotalesCents),
+    egresosTotales: deCentavos(egresosTotalesCents),
   }
 })
 
@@ -122,7 +124,8 @@ async function registrarMovimiento() {
 
 function abrirConfirmacionCierre() {
   errorGeneral.value = ''
-  if (montoFinalDeclaradoInput.value === '' || Number(montoFinalDeclaradoInput.value) < 0) {
+  const valor = Number(montoFinalDeclaradoInput.value)
+  if (montoFinalDeclaradoInput.value === '' || !Number.isFinite(valor) || valor < 0) {
     errorGeneral.value = 'Ingresa un monto final declarado válido (mayor o igual a 0).'
     return
   }
@@ -568,9 +571,9 @@ onMounted(() => {
       @cancel="manejarCancelDialogo($event, dialogCerrarRef)"
       @click="manejarClickBackdrop($event, dialogCerrarRef)"
     >
-      <h1 id="dialog-cerrar-titulo" class="font-serif text-2xl font-semibold text-espresso">
+      <h2 id="dialog-cerrar-titulo" class="font-serif text-2xl font-semibold text-espresso">
         ¿Confirmar cierre de caja?
-      </h1>
+      </h2>
       <p class="mt-2 text-sm text-mist">
         Se cerrará la caja <span class="font-mono text-espresso">#{{ cajaStore.cajaActual?.id }}</span> con un efectivo declarado de
         <strong class="font-mono font-semibold text-espresso">{{ formatearBs(montoFinalDeclaradoInput) }}</strong>.

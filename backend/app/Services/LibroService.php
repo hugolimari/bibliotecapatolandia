@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use App\Models\Libro;
+use App\Rules\UrlPortadaValida;
+use finfo;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -15,13 +18,17 @@ use Throwable;
 
 class LibroService
 {
+    private const MAX_BYTES_PORTADA = 2 * 1024 * 1024;
+
+    private const EXTENSIONES_PERMITIDAS = ['jpg', 'jpeg', 'png', 'webp'];
+
     /**
      * Lista libros aplicando filtros de catálogo compatibles con PostgreSQL y SQLite.
      *
-     * @param  array{q?: string|null, categoria?: string|null, disponible_venta?: mixed, disponible_sala?: mixed}  $filtros
-     * @return Collection<int, Libro>
+     * @param  array{q?: string|null, categoria?: string|null, disponible_venta?: mixed, disponible_sala?: mixed, limit?: int|string|null, per_page?: int|string|null}  $filtros
+     * @return Collection<int, Libro>|LengthAwarePaginator
      */
-    public function listar(array $filtros = []): Collection
+    public function listar(array $filtros = []): Collection|LengthAwarePaginator
     {
         $query = Libro::query();
 
@@ -50,7 +57,17 @@ class LibroService
             $query->where('stock_sala', '>', 0);
         }
 
-        return $query->orderBy('titulo')->orderBy('id')->get();
+        $query->orderBy('titulo')->orderBy('id');
+
+        if (! empty($filtros['per_page'])) {
+            return $query->paginate((int) $filtros['per_page']);
+        }
+
+        if (! empty($filtros['limit'])) {
+            $query->limit((int) $filtros['limit']);
+        }
+
+        return $query->get();
     }
 
     /**
@@ -60,19 +77,26 @@ class LibroService
      */
     public function crear(array $datos, ?UploadedFile $portada = null): Libro
     {
-        $portadaUrl = $this->resolverPortadaParaGuardar($datos, $portada, (string) $datos['isbn']);
+        $resultadoPortada = $this->prepararPortadaParaGuardar($datos, $portada, (string) $datos['isbn']);
 
-        return Libro::create([
-            'isbn' => $datos['isbn'],
-            'titulo' => $datos['titulo'],
-            'autor' => $datos['autor'],
-            'categoria' => $datos['categoria'],
-            'descripcion' => $datos['descripcion'] ?? null,
-            'portada_url' => $portadaUrl,
-            'precio_venta' => bcadd((string) $datos['precio_venta'], '0', 2),
-            'stock_venta' => (int) ($datos['stock_venta'] ?? 0),
-            'stock_sala' => (int) ($datos['stock_sala'] ?? 0),
-        ]);
+        try {
+            return Libro::create([
+                'isbn' => $datos['isbn'],
+                'titulo' => $datos['titulo'],
+                'autor' => $datos['autor'],
+                'categoria' => $datos['categoria'],
+                'descripcion' => $datos['descripcion'] ?? null,
+                'portada_url' => $resultadoPortada['portada_url'],
+                'precio_venta' => bcadd((string) $datos['precio_venta'], '0', 2),
+                'stock_venta' => (int) ($datos['stock_venta'] ?? 0),
+                'stock_sala' => (int) ($datos['stock_sala'] ?? 0),
+            ]);
+        } catch (Throwable $e) {
+            if ($resultadoPortada['archivo_nuevo'] !== null) {
+                $this->eliminarArchivoPortadaLocal($resultadoPortada['archivo_nuevo']);
+            }
+            throw $e;
+        }
     }
 
     /**
@@ -90,17 +114,37 @@ class LibroService
             $payload['precio_venta'] = bcadd((string) $datos['precio_venta'], '0', 2);
         }
 
+        $portadaAnterior = $libro->portada_url;
+        $archivoNuevo = null;
+        $debeEliminarAnterior = false;
+
         $isbnObjetivo = (string) ($datos['isbn'] ?? $libro->isbn);
         if ($portada !== null || ! empty($datos['eliminar_portada']) || array_key_exists('portada_url', $datos)) {
-            $payload['portada_url'] = $this->resolverPortadaParaGuardar(
+            $resultadoPortada = $this->prepararPortadaParaGuardar(
                 $datos,
                 $portada,
                 $isbnObjetivo,
-                $libro->portada_url
+                $portadaAnterior
             );
+            $payload['portada_url'] = $resultadoPortada['portada_url'];
+            $archivoNuevo = $resultadoPortada['archivo_nuevo'];
+            $debeEliminarAnterior = $resultadoPortada['reemplaza_anterior']
+                && $portadaAnterior !== null
+                && $portadaAnterior !== $resultadoPortada['portada_url'];
         }
 
-        $libro->update($payload);
+        try {
+            $libro->update($payload);
+        } catch (Throwable $e) {
+            if ($archivoNuevo !== null) {
+                $this->eliminarArchivoPortadaLocal($archivoNuevo);
+            }
+            throw $e;
+        }
+
+        if ($debeEliminarAnterior) {
+            $this->eliminarArchivoPortadaLocal($portadaAnterior, $libro->id);
+        }
 
         return $libro->refresh();
     }
@@ -122,9 +166,10 @@ class LibroService
             ], Response::HTTP_UNPROCESSABLE_ENTITY));
         }
 
+        $libroId = $libro->id;
         $portadaAnterior = $libro->portada_url;
         $libro->delete();
-        $this->eliminarArchivoPortadaLocal($portadaAnterior);
+        $this->eliminarArchivoPortadaLocal($portadaAnterior, $libroId);
     }
 
     /**
@@ -181,32 +226,44 @@ class LibroService
     }
 
     /**
-     * Resuelve la ruta final de portada (archivo subido, eliminación, descarga local o ruta/URL).
+     * Resuelve la ruta final de portada sin borrar aún la anterior (se elimina tras confirmar el guardado).
      *
      * @param  array<string, mixed>  $datos
+     * @return array{portada_url: string|null, archivo_nuevo: string|null, reemplaza_anterior: bool}
      */
-    private function resolverPortadaParaGuardar(
+    private function prepararPortadaParaGuardar(
         array $datos,
         ?UploadedFile $portada,
         string $isbn,
         ?string $portadaActual = null
-    ): ?string {
+    ): array {
         if ($portada !== null) {
-            $nombreArchivo = $this->generarNombreArchivoPortada($isbn, $portada->getClientOriginalExtension() ?: 'jpg');
+            $extension = $this->resolverExtensionSeguraArchivo($portada);
+            $nombreArchivo = $this->generarNombreArchivoPortada($isbn, $extension);
             $ruta = Storage::disk('public')->putFileAs('portadas', $portada, $nombreArchivo);
-            $this->eliminarArchivoPortadaLocal($portadaActual);
+            $rutaPublica = '/storage/'.$ruta;
 
-            return '/storage/'.$ruta;
+            return [
+                'portada_url' => $rutaPublica,
+                'archivo_nuevo' => $rutaPublica,
+                'reemplaza_anterior' => true,
+            ];
         }
 
         if (! empty($datos['eliminar_portada'])) {
-            $this->eliminarArchivoPortadaLocal($portadaActual);
-
-            return null;
+            return [
+                'portada_url' => null,
+                'archivo_nuevo' => null,
+                'reemplaza_anterior' => true,
+            ];
         }
 
         if (! array_key_exists('portada_url', $datos)) {
-            return $portadaActual;
+            return [
+                'portada_url' => $portadaActual,
+                'archivo_nuevo' => null,
+                'reemplaza_anterior' => false,
+            ];
         }
 
         $urlNueva = is_string($datos['portada_url']) ? trim($datos['portada_url']) : null;
@@ -215,50 +272,90 @@ class LibroService
         }
 
         if ($urlNueva === null) {
-            $this->eliminarArchivoPortadaLocal($portadaActual);
-
-            return null;
+            return [
+                'portada_url' => null,
+                'archivo_nuevo' => null,
+                'reemplaza_anterior' => true,
+            ];
         }
 
         if ($urlNueva === $portadaActual) {
-            return $portadaActual;
+            return [
+                'portada_url' => $portadaActual,
+                'archivo_nuevo' => null,
+                'reemplaza_anterior' => false,
+            ];
         }
 
         if (preg_match('/^https?:\/\//i', $urlNueva) === 1) {
             $rutaLocalDescargada = $this->descargarPortadaLocal($urlNueva, $isbn);
             if ($rutaLocalDescargada !== null) {
-                $this->eliminarArchivoPortadaLocal($portadaActual);
-
-                return $rutaLocalDescargada;
+                return [
+                    'portada_url' => $rutaLocalDescargada,
+                    'archivo_nuevo' => $rutaLocalDescargada,
+                    'reemplaza_anterior' => true,
+                ];
             }
         }
 
-        $this->eliminarArchivoPortadaLocal($portadaActual);
+        return [
+            'portada_url' => $urlNueva,
+            'archivo_nuevo' => null,
+            'reemplaza_anterior' => true,
+        ];
+    }
 
-        return $urlNueva;
+    private function resolverExtensionSeguraArchivo(UploadedFile $portada): string
+    {
+        $extensionReal = strtolower((string) $portada->extension());
+        if (! in_array($extensionReal, self::EXTENSIONES_PERMITIDAS, true)) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'El formato real de la imagen de portada no está permitido (solo jpg, jpeg, png o webp).',
+                'errors' => [
+                    'portada' => ['El formato real de la imagen de portada debe ser jpg, jpeg, png o webp.'],
+                ],
+            ], Response::HTTP_UNPROCESSABLE_ENTITY));
+        }
+
+        return $extensionReal === 'jpeg' ? 'jpg' : $extensionReal;
     }
 
     private function descargarPortadaLocal(string $url, string $isbn): ?string
     {
+        if (! UrlPortadaValida::esUrlExternaSegura($url)) {
+            return null;
+        }
+
         try {
-            $response = Http::timeout(6)->get($url);
+            $response = Http::withOptions([
+                'stream' => true,
+                'allow_redirects' => [
+                    'max' => 3,
+                    'strict' => true,
+                    'protocols' => ['http', 'https'],
+                    'on_redirect' => function ($request, $resp, $uri): void {
+                        if (! UrlPortadaValida::esUrlExternaSegura((string) $uri)) {
+                            throw new \RuntimeException('Redirección bloqueada a host no permitido.');
+                        }
+                    },
+                ],
+            ])->timeout(6)->get($url);
+
             if (! $response->successful()) {
                 return null;
             }
 
-            $body = $response->body();
-            if ($body === '' || strlen($body) > 2 * 1024 * 1024) {
+            $contentLengthHeader = $response->header('Content-Length');
+            if (is_numeric($contentLengthHeader) && (int) $contentLengthHeader > self::MAX_BYTES_PORTADA) {
                 return null;
             }
 
-            $contentType = strtolower((string) $response->header('Content-Type'));
-            $extension = match (true) {
-                str_contains($contentType, 'png') => 'png',
-                str_contains($contentType, 'webp') => 'webp',
-                str_contains($contentType, 'jpeg'), str_contains($contentType, 'jpg') => 'jpg',
-                default => null,
-            };
+            $body = $this->leerCuerpoAcotado($response->toPsrResponse()->getBody(), self::MAX_BYTES_PORTADA);
+            if ($body === null || $body === '') {
+                return null;
+            }
 
+            $extension = $this->detectarExtensionImagenPorMagicBytes($body);
             if ($extension === null) {
                 return null;
             }
@@ -273,17 +370,97 @@ class LibroService
         }
     }
 
+    private function leerCuerpoAcotado(\Psr\Http\Message\StreamInterface $stream, int $maxBytes): ?string
+    {
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
+
+        $contenido = '';
+        $leidos = 0;
+
+        while (! $stream->eof()) {
+            $chunk = $stream->read(8192);
+            if ($chunk === '') {
+                break;
+            }
+
+            $leidos += strlen($chunk);
+            if ($leidos > $maxBytes) {
+                return null;
+            }
+
+            $contenido .= $chunk;
+        }
+
+        return $contenido;
+    }
+
+    private function detectarExtensionImagenPorMagicBytes(string $bytes): ?string
+    {
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = strtolower((string) $finfo->buffer($bytes));
+
+        $extensionPorMime = match ($mime) {
+            'image/jpeg', 'image/jpg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            default => null,
+        };
+
+        if ($extensionPorMime === null) {
+            return null;
+        }
+
+        $infoImagen = @getimagesizefromstring($bytes);
+        if (! is_array($infoImagen)) {
+            return null;
+        }
+
+        $extensionPorTipo = match ($infoImagen[2] ?? null) {
+            IMAGETYPE_JPEG => 'jpg',
+            IMAGETYPE_PNG => 'png',
+            IMAGETYPE_WEBP => 'webp',
+            default => null,
+        };
+
+        if ($extensionPorTipo === null || $extensionPorTipo !== $extensionPorMime) {
+            return null;
+        }
+
+        return $extensionPorTipo;
+    }
+
     private function generarNombreArchivoPortada(string $isbn, string $extension): string
     {
         $slugIsbn = Str::slug($isbn) ?: 'libro';
-        $ext = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $extension) ?: 'jpg');
+        $ext = strtolower($extension);
+        if (! in_array($ext, self::EXTENSIONES_PERMITIDAS, true)) {
+            $ext = 'jpg';
+        }
+        if ($ext === 'jpeg') {
+            $ext = 'jpg';
+        }
 
         return "{$slugIsbn}-".Str::lower(Str::random(8)).".{$ext}";
     }
 
-    private function eliminarArchivoPortadaLocal(?string $portadaUrl): void
+    private function eliminarArchivoPortadaLocal(?string $portadaUrl, ?int $excluirLibroId = null): void
     {
-        if (! is_string($portadaUrl) || ! str_starts_with($portadaUrl, '/storage/')) {
+        if (! is_string($portadaUrl) || ! str_starts_with($portadaUrl, '/storage/portadas/')) {
+            return;
+        }
+
+        if (! UrlPortadaValida::esRutaLocalSegura($portadaUrl)) {
+            return;
+        }
+
+        $enUsoPorOtroLibro = Libro::query()
+            ->where('portada_url', $portadaUrl)
+            ->when($excluirLibroId !== null, fn (Builder $q) => $q->where('id', '!=', $excluirLibroId))
+            ->exists();
+
+        if ($enUsoPorOtroLibro) {
             return;
         }
 

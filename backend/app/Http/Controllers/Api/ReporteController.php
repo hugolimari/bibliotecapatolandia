@@ -3,10 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Reporte\ReporteFechasRequest;
+use App\Http\Requests\Reporte\ReporteInventarioRequest;
 use App\Services\ReporteService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 class ReporteController extends Controller
 {
@@ -14,24 +14,16 @@ class ReporteController extends Controller
         private readonly ReporteService $reporteService
     ) {}
 
-    public function ventas(Request $request): JsonResponse
+    public function ventas(ReporteFechasRequest $request): JsonResponse
     {
-        $filtros = $request->validate([
-            'desde' => ['nullable', 'date'],
-            'hasta' => ['nullable', 'date', Rule::when($request->filled('desde'), ['after_or_equal:desde'])],
-        ]);
-
         return response()->json(
-            $this->reporteService->ventas($filtros)
+            $this->reporteService->ventas($request->validated())
         );
     }
 
-    public function inventario(Request $request): JsonResponse
+    public function inventario(ReporteInventarioRequest $request): JsonResponse
     {
-        $filtros = $request->validate([
-            'umbral_bajo_stock' => ['nullable', 'integer', 'min:0', 'max:1000'],
-        ]);
-
+        $filtros = $request->validated();
         $umbral = isset($filtros['umbral_bajo_stock']) ? (int) $filtros['umbral_bajo_stock'] : 5;
 
         return response()->json(
@@ -39,15 +31,10 @@ class ReporteController extends Controller
         );
     }
 
-    public function caja(Request $request): JsonResponse
+    public function caja(ReporteFechasRequest $request): JsonResponse
     {
-        $filtros = $request->validate([
-            'desde' => ['nullable', 'date'],
-            'hasta' => ['nullable', 'date', Rule::when($request->filled('desde'), ['after_or_equal:desde'])],
-        ]);
-
         return response()->json(
-            $this->reporteService->caja($filtros)
+            $this->reporteService->caja($request->validated())
         );
     }
 }

@@ -30,32 +30,78 @@ class UsuarioService
      */
     public function crear(array $datos): User
     {
-        return User::create([
+        $rol = $datos['rol'];
+        $cargo = $rol === 'invitado' ? null : ($datos['cargo'] ?? null);
+
+        $usuario = new User([
             'nombre' => $datos['nombre'],
             'email' => $datos['email'],
             'password' => $datos['password'],
-            'rol' => $datos['rol'],
-            'cargo' => $datos['cargo'] ?? null,
-            'activo' => $datos['activo'] ?? true,
+            'cargo' => $cargo,
         ]);
+        $usuario->rol = $rol;
+        $usuario->activo = array_key_exists('activo', $datos) ? (bool) $datos['activo'] : true;
+        $usuario->save();
+
+        return $usuario;
     }
 
     /**
-     * Actualiza los datos de un usuario existente.
+     * Actualiza los datos de un usuario existente y revoca tokens ante cambios críticos.
      *
      * @param  array<string, mixed>  $datos
      */
-    public function actualizar(User $usuario, array $datos): User
+    public function actualizar(User $usuario, array $datos, ?User $actor = null): User
     {
+        if ($actor !== null && $usuario->id === $actor->id) {
+            if (array_key_exists('activo', $datos) && ! (bool) $datos['activo']) {
+                throw new HttpResponseException(response()->json([
+                    'message' => 'No puedes desactivar tu propio usuario mientras estás autenticado.',
+                ], Response::HTTP_UNPROCESSABLE_ENTITY));
+            }
+
+            if (array_key_exists('rol', $datos) && $datos['rol'] !== 'gerente') {
+                throw new HttpResponseException(response()->json([
+                    'message' => 'No puedes cambiar tu propio rol de gerente.',
+                ], Response::HTTP_UNPROCESSABLE_ENTITY));
+            }
+        }
+
+        $cambioPassword = ! empty($datos['password']);
+        $cambioRol = array_key_exists('rol', $datos) && $datos['rol'] !== $usuario->rol;
+        $fueDesactivado = array_key_exists('activo', $datos) && ! (bool) $datos['activo'];
+
+        $rolFinal = $datos['rol'] ?? $usuario->rol;
+
         $payload = collect($datos)
-            ->only(['nombre', 'email', 'rol', 'cargo', 'activo'])
+            ->only(['nombre', 'email', 'cargo'])
             ->toArray();
 
-        if (! empty($datos['password'])) {
+        if ($cambioPassword) {
             $payload['password'] = $datos['password'];
         }
 
-        $usuario->update($payload);
+        if ($rolFinal === 'invitado') {
+            $payload['cargo'] = null;
+        }
+
+        DB::transaction(function () use ($usuario, $payload, $datos, $cambioPassword, $cambioRol, $fueDesactivado): void {
+            $usuario->fill($payload);
+
+            if (array_key_exists('rol', $datos)) {
+                $usuario->rol = $datos['rol'];
+            }
+
+            if (array_key_exists('activo', $datos)) {
+                $usuario->activo = (bool) $datos['activo'];
+            }
+
+            $usuario->save();
+
+            if ($cambioPassword || $cambioRol || $fueDesactivado) {
+                $usuario->tokens()->delete();
+            }
+        });
 
         return $usuario->refresh();
     }

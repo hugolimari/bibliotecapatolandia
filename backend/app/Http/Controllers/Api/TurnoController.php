@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Turno\IndexTurnoRequest;
 use App\Http\Requests\Turno\StoreTurnoRequest;
 use App\Http\Requests\Turno\UpdateTurnoRequest;
 use App\Models\Turno;
@@ -17,14 +18,9 @@ class TurnoController extends Controller
         private readonly TurnoService $turnoService
     ) {}
 
-    public function index(Request $request): JsonResponse
+    public function index(IndexTurnoRequest $request): JsonResponse
     {
-        $filtros = $request->validate([
-            'empleado_id' => ['nullable', 'integer', 'min:1'],
-            'fecha' => ['nullable', 'date'],
-        ]);
-
-        $turnos = $this->turnoService->listar($filtros);
+        $turnos = $this->turnoService->listar($request->validated());
 
         return response()->json($turnos);
     }

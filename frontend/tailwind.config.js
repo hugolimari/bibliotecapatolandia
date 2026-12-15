@@ -24,33 +24,16 @@ export default {
         },
         mist: 'rgb(var(--color-mist-rgb) / <alpha-value>)',
 
-        /* Superficies y alias semánticos */
+        /* Superficies y bordes */
         papel: {
           DEFAULT: 'rgb(var(--color-papel-rgb) / <alpha-value>)',
           alt: 'rgb(var(--color-papel-alt-rgb) / <alpha-value>)',
         },
         superficie: 'rgb(var(--color-superficie-rgb) / <alpha-value>)',
-        hover: 'rgb(var(--color-papel-alt-rgb) / <alpha-value>)',
-        tinta: 'rgb(var(--color-espresso-rgb) / <alpha-value>)',
-        secundario: 'rgb(var(--color-mist-rgb) / <alpha-value>)',
         borde: {
           DEFAULT: 'rgba(42, 27, 21, 0.14)',
           fuerte: 'rgba(42, 27, 21, 0.28)',
           oscuro: 'rgba(205, 181, 142, 0.22)',
-        },
-
-        /* Alias de marca (compatibilidad con módulos existentes) */
-        biblioteca: {
-          DEFAULT: 'rgb(var(--color-midnight-rgb) / <alpha-value>)',
-          hover: 'rgb(var(--color-midnight-elevated-rgb) / <alpha-value>)',
-          suave: 'rgb(var(--color-papel-alt-rgb) / <alpha-value>)',
-          borde: 'rgba(17, 27, 47, 0.22)',
-        },
-        lectura: {
-          DEFAULT: 'rgb(var(--color-leather-rgb) / <alpha-value>)',
-          hover: 'rgb(var(--color-leather-hover-rgb) / <alpha-value>)',
-          fondo: 'rgb(var(--color-advertencia-fondo-rgb) / <alpha-value>)',
-          borde: 'rgb(var(--color-advertencia-borde-rgb) / <alpha-value>)',
         },
 
         /* Estados semánticos sobrios */

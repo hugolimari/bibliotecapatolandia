@@ -1,22 +1,11 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/authStore'
 import { useCajaStore } from '../stores/cajaStore'
-import { setUnauthorizedHandler } from '../services/api'
-
-import CatalogoView from '../views/public/CatalogoView.vue'
-import LibroDetalleView from '../views/public/LibroDetalleView.vue'
-import LoginView from '../views/public/LoginView.vue'
-import RegistroView from '../views/public/RegistroView.vue'
-
-import CajaView from '../views/operacion/CajaView.vue'
-import PosVentaView from '../views/operacion/PosVentaView.vue'
-import PasesView from '../views/operacion/PasesView.vue'
-import MisTurnosView from '../views/operacion/MisTurnosView.vue'
-
-import LibrosAdminView from '../views/admin/LibrosAdminView.vue'
-import UsuariosTurnosView from '../views/admin/UsuariosTurnosView.vue'
-import ReportesView from '../views/admin/ReportesView.vue'
-import PrediccionesView from '../views/admin/PrediccionesView.vue'
+import {
+  TOKEN_STORAGE_KEY,
+  setForbiddenHandler,
+  setUnauthorizedHandler,
+} from '../services/api'
 
 export function rutaInicioPorRol(rol) {
   if (rol === 'gerente') return '/admin/reportes'
@@ -26,90 +15,98 @@ export function rutaInicioPorRol(rol) {
 
 const router = createRouter({
   history: createWebHistory(),
-  scrollBehavior() {
+  scrollBehavior(to, _from, savedPosition) {
+    if (savedPosition) {
+      return savedPosition
+    }
+    if (to.hash) {
+      return {
+        el: to.hash,
+        behavior: 'smooth',
+      }
+    }
     return { top: 0 }
   },
   routes: [
     {
       path: '/',
       name: 'inicio',
-      component: CatalogoView,
+      component: () => import('../views/public/CatalogoView.vue'),
     },
     {
       path: '/catalogo',
       name: 'catalogo',
-      component: CatalogoView,
+      component: () => import('../views/public/CatalogoView.vue'),
     },
     {
       path: '/libros/:id',
       name: 'libro-detalle',
-      component: LibroDetalleView,
-      props: true,
+      component: () => import('../views/public/LibroDetalleView.vue'),
     },
     {
       path: '/login',
       name: 'login',
-      component: LoginView,
+      component: () => import('../views/public/LoginView.vue'),
       meta: { guestOnly: true },
     },
     {
       path: '/registro',
       name: 'registro',
-      component: RegistroView,
+      component: () => import('../views/public/RegistroView.vue'),
       meta: { guestOnly: true },
     },
     {
       path: '/caja',
       name: 'caja',
-      component: CajaView,
+      component: () => import('../views/operacion/CajaView.vue'),
       meta: { requiresAuth: true, roles: ['cajero', 'gerente'] },
     },
     {
       path: '/pos',
       name: 'pos',
-      component: PosVentaView,
+      component: () => import('../views/operacion/PosVentaView.vue'),
       meta: { requiresAuth: true, roles: ['cajero', 'gerente'] },
     },
     {
       path: '/pases',
       name: 'pases',
-      component: PasesView,
+      component: () => import('../views/operacion/PasesView.vue'),
       meta: { requiresAuth: true, roles: ['cajero', 'gerente'] },
     },
     {
       path: '/mis-turnos',
       name: 'mis-turnos',
-      component: MisTurnosView,
+      component: () => import('../views/operacion/MisTurnosView.vue'),
       meta: { requiresAuth: true, roles: ['cajero', 'gerente'] },
     },
     {
       path: '/admin/libros',
       name: 'admin-libros',
-      component: LibrosAdminView,
+      component: () => import('../views/admin/LibrosAdminView.vue'),
       meta: { requiresAuth: true, roles: ['gerente'] },
     },
     {
       path: '/admin/usuarios',
       name: 'admin-usuarios',
-      component: UsuariosTurnosView,
+      component: () => import('../views/admin/UsuariosTurnosView.vue'),
       meta: { requiresAuth: true, roles: ['gerente'], tabInicial: 'usuarios' },
     },
     {
       path: '/admin/turnos',
       name: 'admin-turnos',
-      component: UsuariosTurnosView,
+      component: () => import('../views/admin/UsuariosTurnosView.vue'),
       meta: { requiresAuth: true, roles: ['gerente'], tabInicial: 'turnos' },
     },
     {
       path: '/admin/reportes',
       name: 'admin-reportes',
-      component: ReportesView,
+      component: () => import('../views/admin/ReportesView.vue'),
       meta: { requiresAuth: true, roles: ['gerente'] },
     },
     {
       path: '/admin/predicciones',
       name: 'admin-predicciones',
-      component: PrediccionesView,
+      component: () => import('../views/admin/PrediccionesView.vue'),
       meta: { requiresAuth: true, roles: ['gerente'] },
     },
     {
@@ -120,24 +117,70 @@ const router = createRouter({
 })
 
 let handlerRegistrado = false
+let redirigiendoLogin = false
+
+function registrarHandlersGlobales(authStore, cajaStore) {
+  if (handlerRegistrado) return
+  handlerRegistrado = true
+
+  const redirigirALoginSiProtegida = async () => {
+    if (redirigiendoLogin) return
+    const rutaActual = router.currentRoute.value
+    if (rutaActual.meta?.requiresAuth && rutaActual.name !== 'login') {
+      redirigiendoLogin = true
+      try {
+        await router.replace({
+          name: 'login',
+          query: { redirect: rutaActual.fullPath },
+        })
+      } finally {
+        redirigiendoLogin = false
+      }
+    }
+  }
+
+  setUnauthorizedHandler(async () => {
+    authStore.limpiarSesion()
+    cajaStore.limpiar()
+    await redirigirALoginSiProtegida()
+  })
+
+  setForbiddenHandler(async (error) => {
+    const mensaje = String(error?.response?.data?.message || '').toLowerCase()
+    if (mensaje.includes('inactiva')) {
+      authStore.limpiarSesion()
+      cajaStore.limpiar()
+      await redirigirALoginSiProtegida()
+      return
+    }
+
+    const rutaActual = router.currentRoute.value
+    if (rutaActual.meta?.roles && authStore.rol && !rutaActual.meta.roles.includes(authStore.rol)) {
+      await router.replace(rutaInicioPorRol(authStore.rol))
+    }
+  })
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (event) => {
+      if (event.key !== TOKEN_STORAGE_KEY) return
+      if (!event.newValue) {
+        authStore.limpiarSesion()
+        cajaStore.limpiar()
+        redirigirALoginSiProtegida()
+      } else if (event.newValue !== authStore.token) {
+        authStore.token = event.newValue
+        authStore.inicializado = false
+        authStore.fetchMe()
+      }
+    })
+  }
+}
 
 router.beforeEach(async (to) => {
   const authStore = useAuthStore()
   const cajaStore = useCajaStore()
 
-  if (!handlerRegistrado) {
-    handlerRegistrado = true
-    setUnauthorizedHandler(() => {
-      authStore.limpiarSesion()
-      cajaStore.limpiar()
-      if (router.currentRoute.value.meta?.requiresAuth) {
-        router.push({
-          name: 'login',
-          query: { redirect: router.currentRoute.value.fullPath },
-        })
-      }
-    })
-  }
+  registrarHandlersGlobales(authStore, cajaStore)
 
   if (authStore.token && !authStore.inicializado) {
     await authStore.fetchMe()

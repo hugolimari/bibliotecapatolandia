@@ -47,8 +47,7 @@ class IAService
             : CarbonImmutable::now()->addMonthNoOverflow()->format('Y-m');
 
         try {
-            $respuesta = Http::timeout(15)
-                ->acceptJson()
+            $respuesta = $this->clienteFastApi(15)
                 ->post($this->baseUrl().'/predict', [
                     'periodo_objetivo' => $periodo,
                 ]);
@@ -135,8 +134,7 @@ class IAService
         }
 
         try {
-            $respuesta = Http::timeout(10)
-                ->acceptJson()
+            $respuesta = $this->clienteFastApi(10)
                 ->post($this->baseUrl().'/chat', $payload);
         } catch (ConnectionException) {
             throw new HttpResponseException(response()->json([
@@ -181,6 +179,20 @@ class IAService
     private function baseUrl(): string
     {
         return rtrim((string) config('services.fastapi.url', 'http://127.0.0.1:8001'), '/');
+    }
+
+    private function clienteFastApi(int $timeout): \Illuminate\Http\Client\PendingRequest
+    {
+        $cliente = Http::timeout($timeout)->acceptJson();
+        $token = trim((string) config('services.fastapi.internal_token', ''));
+
+        if ($token !== '') {
+            $cliente = $cliente->withHeaders([
+                'X-Internal-Token' => $token,
+            ]);
+        }
+
+        return $cliente;
     }
 
     private function formatearConfianza(mixed $valor): string

@@ -25,7 +25,7 @@ class StoreLibroRequest extends FormRequest
             'descripcion' => ['nullable', 'string'],
             'portada' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'portada_url' => ['nullable', 'string', 'max:500', new UrlPortadaValida()],
-            'precio_venta' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
+            'precio_venta' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:99999999.99'],
             'stock_venta' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
             'stock_sala' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
         ];

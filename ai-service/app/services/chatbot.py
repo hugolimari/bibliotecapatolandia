@@ -1055,10 +1055,11 @@ def _call_llm(mensaje: str, system_prompt: str) -> str | None:
 
             url = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
-                f"{settings.llm_model}:generateContent?key={api_key}"
+                f"{settings.llm_model}:generateContent"
             )
             response = client.post(
                 url,
+                headers={"x-goog-api-key": api_key},
                 json={
                     "systemInstruction": {"parts": [{"text": system_prompt}]},
                     "contents": [{"role": "user", "parts": [{"text": mensaje}]}],

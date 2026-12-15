@@ -88,9 +88,13 @@ export const useAuthStore = defineStore('auth', () => {
       user.value = data
       localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(data))
       return data
-    } catch {
-      limpiarSesion()
-      return null
+    } catch (err) {
+      const status = err?.response?.status
+      if (status === 401 || status === 403) {
+        limpiarSesion()
+        return null
+      }
+      return user.value
     } finally {
       inicializado.value = true
     }

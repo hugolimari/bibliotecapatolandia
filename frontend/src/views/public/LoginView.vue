@@ -19,16 +19,30 @@ const form = reactive({
 const mostrarPassword = ref(false)
 const errorLocal = ref('')
 
-const cuentasDemo = [
-  { rol: 'Gerente', email: 'gerente@patolandia.bo', password: 'Gerente123!' },
-  { rol: 'Cajero', email: 'cajero1@patolandia.bo', password: 'Cajero123!' },
-  { rol: 'Invitado', email: 'invitado@patolandia.bo', password: 'Invitado123!' },
-]
+const mostrarCuentasDemo =
+  import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === 'true'
+
+const cuentasDemo = mostrarCuentasDemo
+  ? [
+      { rol: 'Gerente', email: 'gerente@patolandia.bo', password: 'Gerente123!' },
+      { rol: 'Cajero', email: 'cajero1@patolandia.bo', password: 'Cajero123!' },
+      { rol: 'Invitado', email: 'invitado@patolandia.bo', password: 'Invitado123!' },
+    ]
+  : []
 
 function autocompletar(cuenta) {
   form.email = cuenta.email
   form.password = cuenta.password
   errorLocal.value = ''
+}
+
+function obtenerRedirectSeguro(raw) {
+  if (typeof raw !== 'string') return null
+  const limpio = raw.trim()
+  if (!limpio.startsWith('/') || limpio.startsWith('//') || limpio.startsWith('/\\')) {
+    return null
+  }
+  return limpio
 }
 
 async function iniciarSesion() {
@@ -45,7 +59,7 @@ async function iniciarSesion() {
       cajaStore.limpiar()
     }
 
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : null
+    const redirect = obtenerRedirectSeguro(route.query.redirect)
     router.push(redirect || rutaInicioPorRol(user.rol))
   } catch {
     errorLocal.value = authStore.error || 'No se pudo iniciar sesión.'
@@ -141,7 +155,7 @@ async function iniciarSesion() {
       </p>
     </section>
 
-    <section class="panel-editorial p-4">
+    <section v-if="mostrarCuentasDemo" class="panel-editorial p-4">
       <p class="flex items-center gap-1.5 font-mono text-[0.6875rem] uppercase tracking-[0.1em] text-mist">
         <KeyRound class="h-3.5 w-3.5 text-leather" :stroke-width="1.75" aria-hidden="true" />
         <span>Accesos de demostración</span>

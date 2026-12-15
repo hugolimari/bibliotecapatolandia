@@ -7,6 +7,7 @@ use App\Models\MovimientoCaja;
 use App\Models\PaseLectura;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
@@ -18,10 +19,10 @@ class PaseLecturaService
     /**
      * Lista pases de lectura evaluando expiración perezosa y aplicando filtros opcionales.
      *
-     * @param  array{estado?: string|null, tipo?: string|null}  $filtros
-     * @return Collection<int, PaseLectura>
+     * @param  array{estado?: string|null, tipo?: string|null, limit?: int|string|null, per_page?: int|string|null}  $filtros
+     * @return Collection<int, PaseLectura>|LengthAwarePaginator
      */
-    public function listar(array $filtros = []): Collection
+    public function listar(array $filtros = []): Collection|LengthAwarePaginator
     {
         $ahora = CarbonImmutable::now();
 
@@ -38,6 +39,7 @@ class PaseLecturaService
                             ->whereNotNull('minutos_totales');
                     });
                 })
+                ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
 
@@ -46,12 +48,21 @@ class PaseLecturaService
             }
         });
 
-        return PaseLectura::query()
+        $query = PaseLectura::query()
             ->with('usuario:id,nombre,email')
             ->when(! empty($filtros['estado']), fn ($q) => $q->where('estado', $filtros['estado']))
             ->when(! empty($filtros['tipo']), fn ($q) => $q->where('tipo', $filtros['tipo']))
-            ->orderByDesc('id')
-            ->get();
+            ->orderByDesc('id');
+
+        if (! empty($filtros['per_page'])) {
+            return $query->paginate((int) $filtros['per_page']);
+        }
+
+        if (! empty($filtros['limit'])) {
+            $query->limit((int) $filtros['limit']);
+        }
+
+        return $query->get();
     }
 
     /**

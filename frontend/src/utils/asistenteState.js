@@ -11,14 +11,9 @@ export function useAsistente() {
     asistenteAbierto.value = false
   }
 
-  function alternarAsistente() {
-    asistenteAbierto.value = !asistenteAbierto.value
-  }
-
   return {
     asistenteAbierto,
     abrirAsistente,
     cerrarAsistente,
-    alternarAsistente,
   }
 }

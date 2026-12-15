@@ -251,3 +251,92 @@ def test_predict_excludes_partial_current_month_and_calibrates_confidence(
     # Un horizonte lejano (18+ meses) decae en confianza y permanece acotado sin explotar
     assert far_by_id[1]["confianza"] < near_by_id[1]["confianza"]
     assert far_by_id[1]["demanda_estimada"] <= 36
+
+
+def test_internal_token_protects_predict_and_chat_when_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "internal_api_token", "super-secret-token")
+
+    # /health permanece público
+    assert client.get("/health").status_code == 200
+
+    # Sin header -> 401
+    assert client.post("/chat", json={"mensaje": "Hola"}).status_code == 401
+    assert client.post("/predict", json={"periodo_objetivo": "2027-01"}).status_code == 401
+
+    # Header incorrecto -> 401
+    assert (
+        client.post(
+            "/chat",
+            json={"mensaje": "Hola"},
+            headers={"X-Internal-Token": "wrong-token"},
+        ).status_code
+        == 401
+    )
+
+    # Header correcto -> 200
+    ok = client.post(
+        "/chat",
+        json={"mensaje": "Hola"},
+        headers={"X-Internal-Token": "super-secret-token"},
+    )
+    assert ok.status_code == 200
+
+
+def test_gemini_sends_api_key_in_header_not_query_string(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "llm_provider", "gemini")
+    monkeypatch.setattr(settings, "llm_api_key", "gemini-secret-key")
+
+    captured: dict[str, object] = {}
+
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return {
+                "candidates": [
+                    {"content": {"parts": [{"text": "Respuesta Gemini verificada."}]}}
+                ]
+            }
+
+    class CaptureClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def post(self, url, **kwargs):
+            captured["url"] = url
+            captured["headers"] = kwargs.get("headers", {})
+            return FakeResponse()
+
+    monkeypatch.setattr(
+        "app.services.chatbot.fetch_all_dicts",
+        lambda sql, params=None: [
+            {
+                "id": 1,
+                "titulo": "1984",
+                "autor": "George Orwell",
+                "categoria": "Literatura",
+                "descripcion": "Novela distópica.",
+                "precio_venta": Decimal("95.00"),
+                "stock_venta": 6,
+                "stock_sala": 2,
+            }
+        ],
+    )
+    monkeypatch.setattr("app.services.chatbot.httpx.Client", CaptureClient)
+
+    res = client.post("/chat", json={"mensaje": "Busco 1984"})
+    assert res.status_code == 200
+    assert res.json()["respuesta"] == "Respuesta Gemini verificada."
+    assert "?key=" not in str(captured["url"])
+    assert captured["headers"] == {"x-goog-api-key": "gemini-secret-key"}

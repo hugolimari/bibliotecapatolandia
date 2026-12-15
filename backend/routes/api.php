@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\Route;
 
 // Autenticación pública
 Route::prefix('auth')->group(function (): void {
-    Route::post('/register', [AuthController::class, 'register']);
-    Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 });
 
 // Catálogo público de libros y chatbot recomendador
@@ -25,8 +25,10 @@ Route::post('/ia/chat', [IAController::class, 'chat'])->middleware('throttle:30,
 
 // Rutas protegidas por Sanctum
 Route::middleware('auth:sanctum')->group(function (): void {
+    // Permite que incluso un usuario recién desactivado revoque su propio token
+    Route::post('/auth/logout', [AuthController::class, 'logout']);
+
     Route::prefix('auth')->middleware('rol:gerente,cajero,invitado')->group(function (): void {
-        Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/me', [AuthController::class, 'me']);
     });
 
@@ -62,7 +64,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::middleware('rol:gerente')->group(function (): void {
         Route::apiResource('usuarios', UsuarioController::class)->whereNumber('usuario');
         Route::apiResource('turnos', TurnoController::class)->whereNumber('turno');
-        Route::get('/libros/buscar-portada', [LibroController::class, 'buscarPortada']);
+        Route::get('/libros/buscar-portada', [LibroController::class, 'buscarPortada'])
+            ->middleware('throttle:20,1');
         Route::apiResource('libros', LibroController::class)->whereNumber('libro');
 
         Route::prefix('reportes')->group(function (): void {
@@ -73,7 +76,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
         Route::prefix('ia')->group(function (): void {
             Route::get('/predicciones', [IAController::class, 'predicciones']);
-            Route::post('/predicciones/generar', [IAController::class, 'generarPredicciones']);
+            Route::post('/predicciones/generar', [IAController::class, 'generarPredicciones'])
+                ->middleware('throttle:6,1');
         });
     });
 });

@@ -18,14 +18,15 @@ class AuthService
      */
     public function register(array $datos): array
     {
-        $user = User::create([
+        $user = new User([
             'nombre' => $datos['nombre'],
             'email' => $datos['email'],
             'password' => $datos['password'],
-            'rol' => 'invitado',
             'cargo' => null,
-            'activo' => true,
         ]);
+        $user->rol = 'invitado';
+        $user->activo = true;
+        $user->save();
 
         $token = $user->createToken('auth_token')->plainTextToken;
 

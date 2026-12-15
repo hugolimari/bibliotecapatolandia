@@ -20,7 +20,11 @@ def _get_pool() -> ThreadedConnectionPool:
     """Inicializa y devuelve un pool thread-safe de conexiones PostgreSQL."""
     global _pool, _pool_dsn
 
-    dsn = settings.database_url
+    dsn = settings.database_url.strip()
+    if not dsn:
+        raise RuntimeError(
+            "DATABASE_URL no está configurada. Define la conexión PostgreSQL en ai-service/.env."
+        )
     with _pool_lock:
         if _pool is None or _pool_dsn != dsn:
             if _pool is not None:

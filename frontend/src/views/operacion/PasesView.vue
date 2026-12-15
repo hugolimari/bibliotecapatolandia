@@ -16,10 +16,13 @@ import {
 import { useAuthStore } from '../../stores/authStore'
 import { useCajaStore } from '../../stores/cajaStore'
 import api, { extraerMensajeError } from '../../services/api'
+import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
 import {
   METODOS_PAGO,
   TARIFAS_SALA,
+  aCentavos,
   claseEstadoPase,
+  deCentavos,
   etiquetaTipoPase,
   formatearBs,
   formatearFechaHora,
@@ -48,6 +51,7 @@ const codigoConsulta = ref('')
 const paseActual = ref(null)
 const resultadoValidacion = ref(null)
 const procesandoAccion = ref(false)
+const dialogCancelarRef = ref(null)
 
 const errorGeneral = ref('')
 const mensajeExito = ref('')
@@ -56,7 +60,7 @@ const tarifaEstimada = computed(() => {
   if (formEmision.tipo === 'por_hora') {
     const mins = Math.max(1, Number(formEmision.minutos_totales || 60))
     const horas = Math.ceil(mins / 60)
-    return (Number(TARIFAS_SALA.por_hora.precio) * horas).toFixed(2)
+    return deCentavos(aCentavos(TARIFAS_SALA.por_hora.precio) * horas).toFixed(2)
   }
   return TARIFAS_SALA[formEmision.tipo]?.precio ?? '0.00'
 })
@@ -165,8 +169,18 @@ async function pausarPase() {
   }
 }
 
+function abrirConfirmacionCancelar() {
+  if (!paseActual.value?.codigo || !authStore.esGerente) return
+  abrirDialogo(dialogCancelarRef.value)
+}
+
+function cerrarConfirmacionCancelar() {
+  cerrarDialogo(dialogCancelarRef.value)
+}
+
 async function cancelarPase() {
   if (!paseActual.value?.codigo || !authStore.esGerente) return
+  await cerrarDialogo(dialogCancelarRef.value)
   errorGeneral.value = ''
   mensajeExito.value = ''
   resultadoValidacion.value = null
@@ -494,7 +508,7 @@ onMounted(() => {
               type="button"
               :disabled="procesandoAccion || ['cancelado', 'expirado'].includes(paseActual.estado)"
               class="btn-peligro text-xs"
-              @click="cancelarPase"
+              @click="abrirConfirmacionCancelar"
             >
               <Ban class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
               <span>Cancelar pase</span>
@@ -611,5 +625,33 @@ onMounted(() => {
         </table>
       </div>
     </section>
+
+    <dialog
+      ref="dialogCancelarRef"
+      closedby="any"
+      aria-labelledby="dialog-cancelar-pase-titulo"
+      class="dialog-editorial no-print"
+      style="--dialog-max-w: 28rem"
+      @cancel="manejarCancelDialogo($event, dialogCancelarRef)"
+      @click="manejarClickBackdrop($event, dialogCancelarRef)"
+    >
+      <h2 id="dialog-cancelar-pase-titulo" class="font-serif text-2xl font-semibold text-espresso">
+        ¿Cancelar este pase de lectura?
+      </h2>
+      <p class="mt-2 text-sm text-mist">
+        Se anulará definitivamente el pase
+        <strong class="font-mono font-semibold text-espresso">{{ paseActual?.codigo }}</strong>
+        ({{ paseActual?.usuario?.nombre || paseActual?.nombre_visitante || 'Visitante' }}).
+        Esta acción no se puede deshacer y bloqueará cualquier ingreso futuro.
+      </p>
+      <div class="mt-6 flex justify-end gap-2 border-t border-borde pt-4">
+        <button type="button" autofocus class="btn-secundario" @click="cerrarConfirmacionCancelar">
+          Volver
+        </button>
+        <button type="button" class="btn-peligro" @click="cancelarPase">
+          Sí, cancelar pase
+        </button>
+      </div>
+    </dialog>
   </div>
 </template>

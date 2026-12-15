@@ -497,6 +497,14 @@ dialog.drawer-editorial-left {
     overflow: visible !important;
   }
 
+  .print-shell,
+  .print-shell > div {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
   .no-print {
     display: none !important;
   }
@@ -507,11 +515,36 @@ dialog.drawer-editorial-left {
     margin: 0 !important;
     overflow: visible !important;
     height: auto !important;
+    display: block !important;
+  }
+
+  dialog.dialog-editorial.print-area[open] {
+    position: static !important;
+    inset: auto !important;
+    margin: 0 auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-block-size: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    transform: none !important;
+    opacity: 1 !important;
+    border: 1px solid #2A1B15 !important;
+    box-shadow: none !important;
+  }
+
+  dialog.dialog-editorial::backdrop,
+  dialog.drawer-editorial::backdrop {
+    display: none !important;
+    background: transparent !important;
   }
 
   .print-area {
     border: 1px solid #2A1B15 !important;
     box-shadow: none !important;
-    break-inside: avoid;
+    break-inside: auto;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
   }
 }

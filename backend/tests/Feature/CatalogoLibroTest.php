@@ -306,8 +306,13 @@ class CatalogoLibroTest extends TestCase
     public function test_gerente_puede_buscar_portada_externa_y_descargar_url_al_guardar(): void
     {
         Storage::fake('public');
+        $jpegValido = base64_decode(
+            '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////'
+            .'wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA='
+        ).str_repeat("\0", 1500);
+
         Http::fake([
-            'covers.openlibrary.org/*' => Http::response(str_repeat('a', 2048), 200, [
+            'covers.openlibrary.org/*' => Http::response($jpegValido, 200, [
                 'Content-Type' => 'image/jpeg',
             ]),
         ]);
@@ -333,5 +338,74 @@ class CatalogoLibroTest extends TestCase
         $rutaGuardada = $creado->json('portada_url');
         $this->assertStringStartsWith('/storage/portadas/', $rutaGuardada);
         Storage::disk('public')->assertExists(str_replace('/storage/', '', $rutaGuardada));
+    }
+
+    public function test_rechaza_ssrf_path_traversal_y_notacion_cientifica_en_libros(): void
+    {
+        $gerente = User::factory()->gerente()->create();
+        Sanctum::actingAs($gerente);
+
+        $base = [
+            'isbn' => '978-0000000099',
+            'titulo' => 'Libro Seguridad',
+            'autor' => 'Autor',
+            'categoria' => 'Programación',
+            'precio_venta' => '100.00',
+        ];
+
+        foreach ([
+            'http://127.0.0.1/admin',
+            'http://localhost:8001/predict',
+            'http://[::1]/secret.jpg',
+            'http://169.254.169.254/latest/meta-data',
+            'http://192.168.1.10/cover.jpg',
+            '/storage/../.env',
+            '/portadas/..\\secret.jpg',
+            '/storage/otro-dir/archivo.jpg',
+        ] as $urlInsegura) {
+            $this->postJson('/api/libros', array_merge($base, ['portada_url' => $urlInsegura]))
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors(['portada_url']);
+        }
+
+        $this->postJson('/api/libros', array_merge($base, ['precio_venta' => '1e2']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['precio_venta']);
+
+        $this->postJson('/api/libros', array_merge($base, ['precio_venta' => '12.345']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['precio_venta']);
+    }
+
+    public function test_catalogo_soporta_paginacion_opcional_limit_y_per_page_y_valida_filtros(): void
+    {
+        for ($i = 1; $i <= 5; $i++) {
+            Libro::create([
+                'isbn' => "978-000000010{$i}",
+                'titulo' => "Libro Paginado {$i}",
+                'autor' => "Autor {$i}",
+                'categoria' => 'Programación',
+                'precio_venta' => '100.00',
+                'stock_venta' => 5,
+                'stock_sala' => 2,
+            ]);
+        }
+
+        // Con limit devuelve colección acotada
+        $this->getJson('/api/catalogo?limit=2')
+            ->assertOk()
+            ->assertJsonCount(2);
+
+        // Con per_page devuelve estructura paginada estándar
+        $this->getJson('/api/catalogo?per_page=2&page=2')
+            ->assertOk()
+            ->assertJsonPath('current_page', 2)
+            ->assertJsonPath('total', 5)
+            ->assertJsonCount(2, 'data');
+
+        // Rechaza parámetros inválidos con 422
+        $this->getJson('/api/catalogo?per_page=0')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['per_page']);
     }
 }

@@ -9,6 +9,7 @@ use App\Models\MovimientoCaja;
 use App\Models\User;
 use App\Models\Venta;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
@@ -19,10 +20,10 @@ class VentaService
     /**
      * Lista el historial de ventas; los cajeros solo consultan sus propias ventas.
      *
-     * @param  array{desde?: string|null, hasta?: string|null, cajero_id?: int|string|null}  $filtros
-     * @return Collection<int, Venta>
+     * @param  array{desde?: string|null, hasta?: string|null, cajero_id?: int|string|null, limit?: int|string|null, per_page?: int|string|null}  $filtros
+     * @return Collection<int, Venta>|LengthAwarePaginator
      */
-    public function listar(User $actor, array $filtros = []): Collection
+    public function listar(User $actor, array $filtros = []): Collection|LengthAwarePaginator
     {
         $query = Venta::query()
             ->with([
@@ -47,10 +48,19 @@ class VentaService
             $query->where('fecha', '<=', $hasta);
         }
 
-        return $query
+        $query
             ->orderByDesc('fecha')
-            ->orderByDesc('id')
-            ->get();
+            ->orderByDesc('id');
+
+        if (! empty($filtros['per_page'])) {
+            return $query->paginate((int) $filtros['per_page']);
+        }
+
+        if (! empty($filtros['limit'])) {
+            $query->limit((int) $filtros['limit']);
+        }
+
+        return $query->get();
     }
 
     /**

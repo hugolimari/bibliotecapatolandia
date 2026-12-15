@@ -215,4 +215,24 @@ class IAIntegrationTest extends TestCase
             'mensaje' => 'Hola, busco novelas',
         ])->assertStatus(502);
     }
+
+    public function test_envia_header_x_internal_token_a_fastapi_si_esta_configurado(): void
+    {
+        config(['services.fastapi.internal_token' => 'secreto-interno-123']);
+
+        Http::fake([
+            'http://127.0.0.1:8001/chat' => Http::response([
+                'respuesta' => 'Respuesta de prueba.',
+                'libros_recomendados' => [],
+            ], 200),
+        ]);
+
+        $this->postJson('/api/ia/chat', [
+            'mensaje' => 'Hola',
+        ])->assertOk();
+
+        Http::assertSent(function (HttpClientRequest $request): bool {
+            return $request->hasHeader('X-Internal-Token', 'secreto-interno-123');
+        });
+    }
 }

@@ -641,12 +641,12 @@ function irASeccion(selector) {
               <p class="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-leather">
                 {{ libroDetalle.categoria }}
               </p>
-              <h1
+              <h2
                 id="drawer-libro-titulo"
                 class="mt-1 font-serif text-2xl font-semibold leading-tight text-espresso"
               >
                 {{ libroDetalle.titulo }}
-              </h1>
+              </h2>
               <p class="mt-1 text-sm font-medium text-mist">
                 {{ libroDetalle.autor }}
               </p>

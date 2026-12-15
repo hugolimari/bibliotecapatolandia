@@ -31,9 +31,26 @@ watch(
   },
 )
 
+const TABS_PERSONAL = ['usuarios', 'turnos']
+
 function cambiarTab(tab) {
   tabActiva.value = tab
   router.replace(tab === 'turnos' ? '/admin/turnos' : '/admin/usuarios')
+}
+
+function manejarTecladoTabs(event) {
+  const idxActual = TABS_PERSONAL.indexOf(tabActiva.value)
+  let nuevoIdx = -1
+  if (event.key === 'ArrowRight') nuevoIdx = (idxActual + 1) % TABS_PERSONAL.length
+  else if (event.key === 'ArrowLeft') nuevoIdx = (idxActual - 1 + TABS_PERSONAL.length) % TABS_PERSONAL.length
+  else if (event.key === 'Home') nuevoIdx = 0
+  else if (event.key === 'End') nuevoIdx = TABS_PERSONAL.length - 1
+  if (nuevoIdx === -1) return
+
+  event.preventDefault()
+  const siguiente = TABS_PERSONAL[nuevoIdx]
+  cambiarTab(siguiente)
+  document.getElementById(`tab-personal-${siguiente}`)?.focus()
 }
 
 const errorGeneral = ref('')
@@ -66,6 +83,10 @@ const empleadosOperativos = computed(() =>
   todosUsuarios.value.filter((u) => u.rol === 'gerente' || u.rol === 'cajero'),
 )
 
+const empleadosActivos = computed(() =>
+  empleadosOperativos.value.filter((u) => u.activo),
+)
+
 async function cargarUsuarios() {
   cargandoUsuarios.value = true
   try {
@@ -91,6 +112,14 @@ async function cargarCatalogoEmpleados() {
   } catch {
     // El error principal se reporta en cargarUsuarios si falla el módulo.
   }
+}
+
+async function refrescarUsuariosYTurnos() {
+  const tareas = [cargarUsuarios(), cargarTurnos()]
+  if (filtroRol.value) {
+    tareas.push(cargarCatalogoEmpleados())
+  }
+  await Promise.all(tareas)
 }
 
 function abrirModalUsuarioCrear() {
@@ -149,7 +178,7 @@ async function guardarUsuario() {
       mensajeExito.value = `Usuario "${payload.nombre}" creado.`
     }
     await cerrarDialogo(dialogUsuarioRef.value)
-    await Promise.all([cargarUsuarios(), cargarCatalogoEmpleados(), cargarTurnos()])
+    await refrescarUsuariosYTurnos()
   } catch (err) {
     errorModalUsuario.value = extraerMensajeError(err, 'No se pudo guardar el usuario.')
   } finally {
@@ -196,7 +225,7 @@ async function confirmarEliminacion() {
     if (objetivo.tipo === 'usuario') {
       await api.delete(`/usuarios/${objetivo.id}`)
       mensajeExito.value = 'Usuario eliminado correctamente.'
-      await Promise.all([cargarUsuarios(), cargarCatalogoEmpleados(), cargarTurnos()])
+      await refrescarUsuariosYTurnos()
     } else {
       await api.delete(`/turnos/${objetivo.id}`)
       mensajeExito.value = 'Turno eliminado correctamente.'
@@ -250,7 +279,7 @@ function abrirModalTurnoCrear() {
   modoEditarTurno.value = false
   turnoEditandoId.value = null
   errorModalTurno.value = ''
-  formTurno.empleado_id = empleadosOperativos.value[0]?.id ?? ''
+  formTurno.empleado_id = empleadosActivos.value[0]?.id ?? empleadosOperativos.value[0]?.id ?? ''
   formTurno.fecha = fechaHoyLocal()
   formTurno.hora_inicio = '08:00'
   formTurno.hora_fin = '14:00'
@@ -328,11 +357,15 @@ onMounted(async () => {
         role="tablist"
         aria-label="Secciones de personal"
         class="inline-flex rounded-[4px] border border-borde-fuerte bg-superficie p-0.5"
+        @keydown="manejarTecladoTabs"
       >
         <button
+          id="tab-personal-usuarios"
           type="button"
           role="tab"
+          :tabindex="tabActiva === 'usuarios' ? 0 : -1"
           :aria-selected="tabActiva === 'usuarios'"
+          aria-controls="panel-personal-usuarios"
           class="inline-flex items-center gap-1.5 rounded-[2px] px-3.5 py-1.5 text-xs font-semibold transition-colors"
           :class="tabActiva === 'usuarios' ? 'bg-midnight text-superficie' : 'text-mist hover:bg-papel-alt hover:text-espresso'"
           @click="cambiarTab('usuarios')"
@@ -341,9 +374,12 @@ onMounted(async () => {
           <span>Usuarios</span>
         </button>
         <button
+          id="tab-personal-turnos"
           type="button"
           role="tab"
+          :tabindex="tabActiva === 'turnos' ? 0 : -1"
           :aria-selected="tabActiva === 'turnos'"
+          aria-controls="panel-personal-turnos"
           class="inline-flex items-center gap-1.5 rounded-[2px] px-3.5 py-1.5 text-xs font-semibold transition-colors"
           :class="tabActiva === 'turnos' ? 'bg-midnight text-superficie' : 'text-mist hover:bg-papel-alt hover:text-espresso'"
           @click="cambiarTab('turnos')"
@@ -365,7 +401,13 @@ onMounted(async () => {
     </div>
 
     <!-- TAB USUARIOS -->
-    <section v-if="tabActiva === 'usuarios'" class="space-y-4">
+    <section
+      v-if="tabActiva === 'usuarios'"
+      id="panel-personal-usuarios"
+      role="tabpanel"
+      aria-labelledby="tab-personal-usuarios"
+      class="space-y-4"
+    >
       <div class="panel-editorial flex flex-wrap items-center justify-between gap-3 p-4">
         <div class="flex items-center gap-2.5">
           <label for="filtro-rol-usuario" class="label-editorial mb-0">
@@ -466,7 +508,13 @@ onMounted(async () => {
     </section>
 
     <!-- TAB TURNOS -->
-    <section v-else class="space-y-4">
+    <section
+      v-else
+      id="panel-personal-turnos"
+      role="tabpanel"
+      aria-labelledby="tab-personal-turnos"
+      class="space-y-4"
+    >
       <div class="panel-editorial flex flex-wrap items-end justify-between gap-3 p-4">
         <div class="flex flex-wrap items-end gap-3">
           <div>
@@ -583,9 +631,9 @@ onMounted(async () => {
       @click="manejarClickBackdrop($event, dialogUsuarioRef)"
     >
       <div class="flex items-center justify-between border-b border-borde pb-3">
-        <h1 id="dialog-usuario-titulo" class="font-serif text-2xl font-semibold text-espresso">
+        <h2 id="dialog-usuario-titulo" class="font-serif text-2xl font-semibold text-espresso">
           {{ modoEditarUsuario ? 'Editar usuario' : 'Nuevo usuario' }}
-        </h1>
+        </h2>
         <button
           type="button"
           class="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-borde-fuerte text-espresso hover:bg-papel-alt"
@@ -687,9 +735,9 @@ onMounted(async () => {
       @click="manejarClickBackdrop($event, dialogTurnoRef)"
     >
       <div class="flex items-center justify-between border-b border-borde pb-3">
-        <h1 id="dialog-turno-titulo" class="font-serif text-2xl font-semibold text-espresso">
+        <h2 id="dialog-turno-titulo" class="font-serif text-2xl font-semibold text-espresso">
           {{ modoEditarTurno ? 'Editar turno' : 'Asignar nuevo turno' }}
-        </h1>
+        </h2>
         <button
           type="button"
           class="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-borde-fuerte text-espresso hover:bg-papel-alt"
@@ -708,7 +756,7 @@ onMounted(async () => {
         <div>
           <label for="t-emp" class="label-editorial">Empleado (Gerente o Cajero)</label>
           <select id="t-emp" v-model="formTurno.empleado_id" required autofocus class="input-editorial">
-            <option v-for="emp in empleadosOperativos" :key="emp.id" :value="emp.id">
+            <option v-for="emp in empleadosActivos" :key="emp.id" :value="emp.id">
               {{ emp.nombre }} ({{ etiquetaRol(emp.rol) }})
             </option>
           </select>
@@ -753,9 +801,9 @@ onMounted(async () => {
       @cancel="manejarCancelDialogo($event, dialogConfirmarEliminarRef, limpiarObjetivoEliminar)"
       @click="manejarClickBackdrop($event, dialogConfirmarEliminarRef, limpiarObjetivoEliminar)"
     >
-      <h1 id="dialog-confirmar-eliminar-titulo" class="font-serif text-2xl font-semibold text-espresso">
+      <h2 id="dialog-confirmar-eliminar-titulo" class="font-serif text-2xl font-semibold text-espresso">
         {{ objetivoEliminar?.tipo === 'usuario' ? '¿Eliminar usuario?' : '¿Eliminar turno?' }}
-      </h1>
+      </h2>
       <p class="mt-2 text-sm text-mist">
         Se eliminará <strong class="font-semibold text-espresso">{{ objetivoEliminar?.etiqueta }}</strong>.
         Esta acción no se puede deshacer.

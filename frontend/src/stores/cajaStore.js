@@ -23,13 +23,12 @@ export const useCajaStore = defineStore('caja', () => {
       try {
         const { data } = await api.get('/cajas/actual')
         cajaActual.value = data || null
+        inicializada.value = true
         return cajaActual.value
       } catch (err) {
         error.value = extraerMensajeError(err, 'No se pudo consultar el estado de la caja.')
-        cajaActual.value = null
-        return null
+        return cajaActual.value
       } finally {
-        inicializada.value = true
         cargando.value = false
         cargaEnCurso = null
       }

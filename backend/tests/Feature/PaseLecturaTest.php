@@ -326,4 +326,16 @@ class PaseLecturaTest extends TestCase
         $this->getJson('/api/pases/PL-NOEXISTE')
             ->assertNotFound();
     }
+
+    public function test_rechaza_pase_totalmente_anonimo_sin_usuario_ni_visitante(): void
+    {
+        $cajero = User::factory()->cajero()->create();
+        Sanctum::actingAs($cajero);
+        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 50])->assertCreated();
+
+        $this->postJson('/api/pases', [
+            'tipo' => 'por_dia',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['usuario_id', 'nombre_visitante']);
+    }
 }

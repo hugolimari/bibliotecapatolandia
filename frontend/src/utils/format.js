@@ -1,4 +1,34 @@
 /**
+ * Convierte un valor monetario (string o número) a enteros en centavos para evitar errores de coma flotante.
+ *
+ * @param {string | number | null | undefined} valor
+ * @returns {number}
+ */
+export function aCentavos(valor) {
+  if (valor === null || valor === undefined || valor === '') {
+    return 0
+  }
+  const numero = Number(valor)
+  if (!Number.isFinite(numero)) {
+    return 0
+  }
+  return Math.round(numero * 100)
+}
+
+/**
+ * Convierte centavos enteros a valor decimal exacto de 2 decimales (número).
+ *
+ * @param {number} centavos
+ * @returns {number}
+ */
+export function deCentavos(centavos) {
+  if (!Number.isFinite(centavos)) {
+    return 0
+  }
+  return Math.round(centavos) / 100
+}
+
+/**
  * Formatea un valor numérico o decimal string en Bolivianos (Bs).
  *
  * @param {string | number | null | undefined} valor
@@ -6,10 +36,10 @@
  */
 export function formatearBs(valor) {
   const numero = Number(valor ?? 0)
-  if (Number.isNaN(numero)) {
+  if (!Number.isFinite(numero)) {
     return 'Bs 0.00'
   }
-  return `Bs ${numero.toFixed(2)}`
+  return `Bs ${(Math.round(numero * 100) / 100).toFixed(2)}`
 }
 
 /**
@@ -164,7 +194,7 @@ export function etiquetaRol(rol) {
   return mapa[rol] ?? rol ?? '—'
 }
 
-export const ETIQUETAS_ORIGEN_MOVIMIENTO = {
+const ETIQUETAS_ORIGEN_MOVIMIENTO = {
   venta: 'Venta',
   pase_lectura: 'Pase de lectura',
   ajuste: 'Ajuste manual',

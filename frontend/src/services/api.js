@@ -4,7 +4,8 @@ export const TOKEN_STORAGE_KEY = 'patolandia_token'
 export const USER_STORAGE_KEY = 'patolandia_user'
 
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+  timeout: 15000,
   headers: {
     Accept: 'application/json',
     'Content-Type': 'application/json',
@@ -12,14 +13,25 @@ const api = axios.create({
 })
 
 let unauthorizedHandler = null
+let forbiddenHandler = null
+let manejando401 = false
 
 /**
  * Registra un manejador para respuestas HTTP 401 sin generar dependencias circulares con Pinia/Router.
  *
- * @param {() => void} handler
+ * @param {() => void | Promise<void>} handler
  */
 export function setUnauthorizedHandler(handler) {
   unauthorizedHandler = handler
+}
+
+/**
+ * Registra un manejador para respuestas HTTP 403 (cuenta desactivada o pérdida de permisos).
+ *
+ * @param {(error: unknown) => void | Promise<void>} handler
+ */
+export function setForbiddenHandler(handler) {
+  forbiddenHandler = handler
 }
 
 api.interceptors.request.use((config) => {
@@ -40,9 +52,16 @@ api.interceptors.response.use(
     if (status === 401 && !esRutaAuthPublica) {
       localStorage.removeItem(TOKEN_STORAGE_KEY)
       localStorage.removeItem(USER_STORAGE_KEY)
-      if (typeof unauthorizedHandler === 'function') {
-        unauthorizedHandler()
+      if (!manejando401 && typeof unauthorizedHandler === 'function') {
+        manejando401 = true
+        Promise.resolve(unauthorizedHandler()).finally(() => {
+          setTimeout(() => {
+            manejando401 = false
+          }, 500)
+        })
       }
+    } else if (status === 403 && !esRutaAuthPublica && typeof forbiddenHandler === 'function') {
+      forbiddenHandler(error)
     }
 
     return Promise.reject(error)
@@ -57,6 +76,10 @@ api.interceptors.response.use(
  * @returns {string}
  */
 export function extraerMensajeError(error, fallback = 'Ocurrió un error al procesar la solicitud.') {
+  if (error?.code === 'ECONNABORTED') {
+    return 'La solicitud excedió el tiempo de espera. Intenta nuevamente.'
+  }
+
   const data = error?.response?.data
   if (!data) {
     return error?.message || fallback

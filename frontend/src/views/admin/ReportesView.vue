@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { AlertCircle, AlertTriangle, BarChart3, BookOpen, FileSpreadsheet, FileText, Wallet } from 'lucide-vue-next'
 import api, { extraerMensajeError } from '../../services/api'
 import { etiquetaMetodoPago, etiquetaOrigenMovimiento, formatearBs, formatearFechaHora } from '../../utils/format'
@@ -55,6 +55,10 @@ async function descargarExcel() {
   }
 }
 
+const TABS_REPORTES = ['ventas', 'inventario', 'caja']
+let solicitudReporteActual = 0
+let controladorReporte = null
+
 async function cargarReporteActual() {
   errorGeneral.value = ''
 
@@ -63,37 +67,78 @@ async function cargarReporteActual() {
     return
   }
 
+  solicitudReporteActual += 1
+  const miSolicitud = solicitudReporteActual
+  if (controladorReporte) {
+    controladorReporte.abort()
+  }
+  controladorReporte = new AbortController()
+  const tabSolicitada = tabActiva.value
+
   cargando.value = true
 
   try {
-    if (tabActiva.value === 'ventas') {
+    if (tabSolicitada === 'ventas') {
       const params = {}
       if (filtrosFechas.desde) params.desde = filtrosFechas.desde
       if (filtrosFechas.hasta) params.hasta = filtrosFechas.hasta
-      const { data } = await api.get('/reportes/ventas', { params })
-      reporteVentas.value = data
-    } else if (tabActiva.value === 'inventario') {
+      const { data } = await api.get('/reportes/ventas', {
+        params,
+        signal: controladorReporte.signal,
+      })
+      if (miSolicitud === solicitudReporteActual) {
+        reporteVentas.value = data
+      }
+    } else if (tabSolicitada === 'inventario') {
       const { data } = await api.get('/reportes/inventario', {
         params: { umbral_bajo_stock: Number(umbralBajoStock.value || 0) },
+        signal: controladorReporte.signal,
       })
-      reporteInventario.value = data
+      if (miSolicitud === solicitudReporteActual) {
+        reporteInventario.value = data
+      }
     } else {
       const params = {}
       if (filtrosFechas.desde) params.desde = filtrosFechas.desde
       if (filtrosFechas.hasta) params.hasta = filtrosFechas.hasta
-      const { data } = await api.get('/reportes/caja', { params })
-      reporteCaja.value = data
+      const { data } = await api.get('/reportes/caja', {
+        params,
+        signal: controladorReporte.signal,
+      })
+      if (miSolicitud === solicitudReporteActual) {
+        reporteCaja.value = data
+      }
     }
   } catch (err) {
+    if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || miSolicitud !== solicitudReporteActual) {
+      return
+    }
     errorGeneral.value = extraerMensajeError(err, 'No se pudo cargar el reporte solicitado.')
   } finally {
-    cargando.value = false
+    if (miSolicitud === solicitudReporteActual) {
+      cargando.value = false
+    }
   }
 }
 
 function seleccionarTab(tab) {
   tabActiva.value = tab
   cargarReporteActual()
+}
+
+function manejarTecladoTabs(event) {
+  const idxActual = TABS_REPORTES.indexOf(tabActiva.value)
+  let nuevoIdx = -1
+  if (event.key === 'ArrowRight') nuevoIdx = (idxActual + 1) % TABS_REPORTES.length
+  else if (event.key === 'ArrowLeft') nuevoIdx = (idxActual - 1 + TABS_REPORTES.length) % TABS_REPORTES.length
+  else if (event.key === 'Home') nuevoIdx = 0
+  else if (event.key === 'End') nuevoIdx = TABS_REPORTES.length - 1
+  if (nuevoIdx === -1) return
+
+  event.preventDefault()
+  const siguiente = TABS_REPORTES[nuevoIdx]
+  seleccionarTab(siguiente)
+  document.getElementById(`tab-reporte-${siguiente}`)?.focus()
 }
 
 function limpiarFechas() {
@@ -104,6 +149,12 @@ function limpiarFechas() {
 
 onMounted(() => {
   cargarReporteActual()
+})
+
+onBeforeUnmount(() => {
+  if (controladorReporte) {
+    controladorReporte.abort()
+  }
 })
 </script>
 
@@ -126,11 +177,15 @@ onMounted(() => {
         role="tablist"
         aria-label="Tipo de reporte"
         class="inline-flex rounded-[4px] border border-borde-fuerte bg-superficie p-0.5"
+        @keydown="manejarTecladoTabs"
       >
         <button
+          id="tab-reporte-ventas"
           type="button"
           role="tab"
+          :tabindex="tabActiva === 'ventas' ? 0 : -1"
           :aria-selected="tabActiva === 'ventas'"
+          aria-controls="panel-reporte-ventas"
           class="inline-flex items-center gap-1.5 rounded-[2px] px-3.5 py-1.5 text-xs font-semibold transition-colors"
           :class="tabActiva === 'ventas' ? 'bg-midnight text-superficie' : 'text-mist hover:bg-papel-alt hover:text-espresso'"
           @click="seleccionarTab('ventas')"
@@ -139,9 +194,12 @@ onMounted(() => {
           <span>Ventas</span>
         </button>
         <button
+          id="tab-reporte-inventario"
           type="button"
           role="tab"
+          :tabindex="tabActiva === 'inventario' ? 0 : -1"
           :aria-selected="tabActiva === 'inventario'"
+          aria-controls="panel-reporte-inventario"
           class="inline-flex items-center gap-1.5 rounded-[2px] px-3.5 py-1.5 text-xs font-semibold transition-colors"
           :class="tabActiva === 'inventario' ? 'bg-midnight text-superficie' : 'text-mist hover:bg-papel-alt hover:text-espresso'"
           @click="seleccionarTab('inventario')"
@@ -150,9 +208,12 @@ onMounted(() => {
           <span>Inventario</span>
         </button>
         <button
+          id="tab-reporte-caja"
           type="button"
           role="tab"
+          :tabindex="tabActiva === 'caja' ? 0 : -1"
           :aria-selected="tabActiva === 'caja'"
+          aria-controls="panel-reporte-caja"
           class="inline-flex items-center gap-1.5 rounded-[2px] px-3.5 py-1.5 text-xs font-semibold transition-colors"
           :class="tabActiva === 'caja' ? 'bg-midnight text-superficie' : 'text-mist hover:bg-papel-alt hover:text-espresso'"
           @click="seleccionarTab('caja')"
@@ -233,7 +294,13 @@ onMounted(() => {
     <div v-if="cargando" class="py-12 text-center font-mono text-xs text-mist">Generando reporte...</div>
 
     <!-- REPORTE VENTAS -->
-    <template v-else-if="tabActiva === 'ventas' && reporteVentas">
+    <div
+      v-else-if="tabActiva === 'ventas' && reporteVentas"
+      id="panel-reporte-ventas"
+      role="tabpanel"
+      aria-labelledby="tab-reporte-ventas"
+      class="space-y-6"
+    >
       <div class="grid divide-y divide-borde border border-borde bg-superficie sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
         <div class="p-4">
           <p class="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-mist">Total de ventas</p>
@@ -326,10 +393,16 @@ onMounted(() => {
           </table>
         </div>
       </section>
-    </template>
+    </div>
 
     <!-- REPORTE INVENTARIO -->
-    <template v-else-if="tabActiva === 'inventario' && reporteInventario">
+    <div
+      v-else-if="tabActiva === 'inventario' && reporteInventario"
+      id="panel-reporte-inventario"
+      role="tabpanel"
+      aria-labelledby="tab-reporte-inventario"
+      class="space-y-6"
+    >
       <div class="grid divide-y divide-borde border border-borde bg-superficie sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
         <div class="p-4">
           <p class="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-mist">Total de títulos</p>
@@ -434,10 +507,16 @@ onMounted(() => {
           </table>
         </div>
       </section>
-    </template>
+    </div>
 
     <!-- REPORTE CAJA -->
-    <template v-else-if="tabActiva === 'caja' && reporteCaja">
+    <div
+      v-else-if="tabActiva === 'caja' && reporteCaja"
+      id="panel-reporte-caja"
+      role="tabpanel"
+      aria-labelledby="tab-reporte-caja"
+      class="space-y-6"
+    >
       <div class="grid divide-y divide-borde border border-borde bg-superficie sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
         <div class="p-4">
           <p class="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-mist">Cajas (Abiertas / Cerradas)</p>
@@ -589,6 +668,6 @@ onMounted(() => {
           </table>
         </div>
       </section>
-    </template>
+    </div>
   </div>
 </template>

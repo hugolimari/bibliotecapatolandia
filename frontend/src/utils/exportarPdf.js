@@ -100,11 +100,12 @@ function dibujarEncabezado(doc, { titulo, subtituloFiltro }) {
 }
 
 function dibujarKpis(doc, cursorY, kpis) {
-  const altoCaja = 16
+  const altoCaja = 18
   const y = asegurarEspacio(doc, cursorY, altoCaja + 4)
   const anchoTotal = anchoUtil(doc)
   const columnas = kpis.length
   const anchoCelda = anchoTotal / columnas
+  const anchoTextoMax = Math.max(20, anchoCelda - 6)
 
   doc.setDrawColor(...NEGRO)
   doc.setTextColor(...NEGRO)
@@ -119,12 +120,16 @@ function dibujarKpis(doc, cursorY, kpis) {
     }
 
     doc.setFont('helvetica', 'normal')
-    doc.setFontSize(7)
-    doc.text(String(kpi.etiqueta).toUpperCase(), xCelda + 3, y + 5.5)
+    doc.setFontSize(6.5)
+    doc.text(String(kpi.etiqueta).toUpperCase(), xCelda + 3, y + 5.2, {
+      maxWidth: anchoTextoMax,
+    })
 
     doc.setFont('helvetica', 'bold')
-    doc.setFontSize(11)
-    doc.text(String(kpi.valor), xCelda + 3, y + 12)
+    doc.setFontSize(10)
+    doc.text(String(kpi.valor), xCelda + 3, y + 13.5, {
+      maxWidth: anchoTextoMax,
+    })
   })
 
   return y + altoCaja + 7
@@ -139,7 +144,11 @@ function dibujarTituloSeccion(doc, cursorY, texto) {
   return y + 2.5
 }
 
-function dibujarTablaMinimalista(doc, cursorY, { head, body, columnStyles, emptyText }) {
+function dibujarTablaMinimalista(
+  doc,
+  cursorY,
+  { head, body, columnStyles, emptyText, fontSize = 8, headFontSize = 7.5, cellPadding = 2.2 },
+) {
   const filas = body.length > 0
     ? body
     : [[{ content: emptyText || 'Sin registros disponibles.', colSpan: head[0].length, styles: { halign: 'center', fontStyle: 'italic' } }]]
@@ -154,10 +163,10 @@ function dibujarTablaMinimalista(doc, cursorY, { head, body, columnStyles, empty
     showHead: 'everyPage',
     styles: {
       font: 'helvetica',
-      fontSize: 8,
+      fontSize,
       textColor: NEGRO,
       fillColor: BLANCO,
-      cellPadding: { top: 2.2, right: 2.2, bottom: 2.2, left: 2.2 },
+      cellPadding: { top: cellPadding, right: cellPadding, bottom: cellPadding, left: cellPadding },
       overflow: 'linebreak',
       valign: 'middle',
       lineColor: NEGRO,
@@ -165,11 +174,11 @@ function dibujarTablaMinimalista(doc, cursorY, { head, body, columnStyles, empty
     },
     headStyles: {
       font: 'helvetica',
-      fontSize: 7.5,
+      fontSize: headFontSize,
       fontStyle: 'bold',
       textColor: NEGRO,
       fillColor: BLANCO,
-      cellPadding: { top: 2.5, right: 2.2, bottom: 2.5, left: 2.2 },
+      cellPadding: { top: 2.4, right: cellPadding, bottom: 2.4, left: cellPadding },
     },
     columnStyles,
     didDrawCell(data) {
@@ -460,14 +469,17 @@ export function construirReportePdf(tipo, datos) {
       caja.diferencia != null ? formatearBs(caja.diferencia) : '—',
       caja.abierta ? 'Abierta' : 'Cerrada',
     ]),
+    fontSize: 7.2,
+    headFontSize: 6.8,
+    cellPadding: 1.5,
     columnStyles: {
-      0: { cellWidth: 14, halign: 'left', fontStyle: 'bold' },
-      1: { cellWidth: 32, halign: 'left' },
-      2: { cellWidth: 37.9, halign: 'left' },
-      3: { cellWidth: 20, halign: 'right' },
-      4: { cellWidth: 20, halign: 'right' },
-      5: { cellWidth: 20, halign: 'right' },
-      6: { cellWidth: 22, halign: 'right', fontStyle: 'bold' },
+      0: { cellWidth: 11.5, halign: 'left', fontStyle: 'bold' },
+      1: { cellWidth: 28.5, halign: 'left' },
+      2: { cellWidth: 34.9, halign: 'left' },
+      3: { cellWidth: 22.5, halign: 'right' },
+      4: { cellWidth: 22.5, halign: 'right' },
+      5: { cellWidth: 22.5, halign: 'right' },
+      6: { cellWidth: 23.5, halign: 'right', fontStyle: 'bold' },
       7: { cellWidth: 18, halign: 'center' },
     },
     emptyText: 'Sin cajas registradas en el período.',

@@ -3,10 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Pase\IndexPaseRequest;
 use App\Http\Requests\Pase\StorePaseRequest;
 use App\Services\PaseLecturaService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 class PaseLecturaController extends Controller
@@ -15,11 +15,9 @@ class PaseLecturaController extends Controller
         private readonly PaseLecturaService $paseLecturaService
     ) {}
 
-    public function index(Request $request): JsonResponse
+    public function index(IndexPaseRequest $request): JsonResponse
     {
-        $pases = $this->paseLecturaService->listar(
-            $request->only(['estado', 'tipo'])
-        );
+        $pases = $this->paseLecturaService->listar($request->validated());
 
         return response()->json($pases);
     }
