@@ -1,13 +1,17 @@
 <script setup>
-import { onMounted } from 'vue'
-import { RouterLink } from 'vue-router'
-import { AlertCircle, CheckCircle2 } from 'lucide-vue-next'
+import { computed, onMounted } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import { ArrowUpRight } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/authStore'
 import { useCajaStore } from '../stores/cajaStore'
 import { formatearBs, formatearFechaHora } from '../utils/format'
 
 const authStore = useAuthStore()
 const cajaStore = useCajaStore()
+const route = useRoute()
+
+const estaEnPos = computed(() => route.path === '/pos')
+const estaEnCaja = computed(() => route.path === '/caja')
 
 onMounted(() => {
   if (authStore.esPersonalOperativo && !cajaStore.inicializada && !cajaStore.cargando) {
@@ -17,59 +21,65 @@ onMounted(() => {
 </script>
 
 <template>
-  <div v-if="authStore.esPersonalOperativo" class="no-print border-b border-borde bg-superficie">
-    <div class="mx-auto max-w-7xl px-4 py-2 sm:px-6 lg:px-8">
-      <div
-        v-if="cajaStore.tieneCajaAbierta"
-        class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-exito-borde bg-exito-fondo px-3.5 py-2 text-xs sm:text-sm"
-      >
-        <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-tinta">
-          <CheckCircle2 class="h-4 w-4 shrink-0 text-exito" :stroke-width="1.75" aria-hidden="true" />
-          <span class="font-semibold text-exito tabular-nums">Caja #{{ cajaStore.cajaActual.id }} abierta</span>
-          <span class="text-secundario">
-            · Apertura: {{ formatearFechaHora(cajaStore.cajaActual.fecha_apertura) }}
-          </span>
-          <span class="rounded-md border border-borde bg-superficie px-2 py-0.5 text-xs font-semibold text-tinta tabular-nums">
-            Inicial: {{ formatearBs(cajaStore.cajaActual.monto_inicial) }}
-          </span>
-        </div>
+  <div
+    v-if="authStore.esPersonalOperativo"
+    class="no-print flex h-12 shrink-0 items-center justify-between gap-3 border-b border-borde bg-superficie px-4 lg:px-6"
+  >
+    <template v-if="cajaStore.tieneCajaAbierta">
+      <div class="flex min-w-0 items-center gap-3 text-xs sm:text-sm">
+        <span class="inline-flex shrink-0 items-center gap-2 font-medium text-espresso">
+          <span class="h-2 w-2 rounded-full bg-exito" aria-hidden="true"></span>
+          <span class="font-mono font-semibold text-exito">Caja #{{ cajaStore.cajaActual.id }} abierta</span>
+        </span>
 
-        <div class="flex items-center gap-2">
-          <RouterLink
-            to="/pos"
-            class="btn-primario px-3 py-1.5 text-xs"
-          >
-            Ir al POS
-          </RouterLink>
-          <RouterLink
-            to="/caja"
-            class="btn-secundario px-3 py-1.5 text-xs font-semibold"
-          >
-            Ver / Cerrar caja
-          </RouterLink>
-        </div>
+        <span class="hidden text-borde-fuerte sm:inline" aria-hidden="true">|</span>
+
+        <span class="hidden truncate font-mono text-xs text-mist md:inline">
+          Apertura {{ formatearFechaHora(cajaStore.cajaActual.fecha_apertura) }}
+        </span>
+
+        <span class="hidden text-borde-fuerte md:inline" aria-hidden="true">|</span>
+
+        <span class="hidden shrink-0 font-mono text-xs text-espresso sm:inline">
+          Inicial: <strong class="font-semibold">{{ formatearBs(cajaStore.cajaActual.monto_inicial) }}</strong>
+        </span>
       </div>
 
-      <div
-        v-else
-        role="status"
-        class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-lectura-borde bg-lectura-fondo px-3.5 py-2 text-xs sm:text-sm"
-      >
-        <div class="flex items-center gap-2 text-tinta">
-          <AlertCircle class="h-4 w-4 shrink-0 text-lectura" :stroke-width="1.75" aria-hidden="true" />
-          <span>
-            <strong class="font-semibold text-lectura">Sin caja abierta:</strong>
-            Abre una caja para registrar ventas POS y emitir pases de lectura.
-          </span>
-        </div>
-
+      <div class="flex shrink-0 items-center gap-2">
         <RouterLink
-          to="/caja"
-          class="btn-lectura px-3 py-1.5 text-xs"
+          v-if="!estaEnPos"
+          to="/pos"
+          class="inline-flex items-center gap-1 rounded-[4px] bg-midnight px-3 py-1.5 text-xs font-medium text-superficie transition-colors hover:bg-midnight-elevated"
         >
-          Abrir caja
+          <span>Ir al POS</span>
+          <ArrowUpRight class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+        </RouterLink>
+        <RouterLink
+          v-if="!estaEnCaja"
+          to="/caja"
+          class="inline-flex items-center rounded-[4px] border border-borde-fuerte bg-superficie px-3 py-1.5 text-xs font-medium text-espresso transition-colors hover:border-espresso hover:bg-papel-alt"
+        >
+          Ver / Cerrar caja
         </RouterLink>
       </div>
-    </div>
+    </template>
+
+    <template v-else>
+      <div role="status" class="flex min-w-0 items-center gap-2.5 text-xs sm:text-sm">
+        <span class="h-2 w-2 shrink-0 rounded-full bg-advertencia" aria-hidden="true"></span>
+        <span class="truncate text-espresso">
+          <strong class="font-semibold text-advertencia">Caja cerrada</strong>
+          <span class="hidden text-mist sm:inline"> — Abre una caja para registrar ventas y pases de sala.</span>
+        </span>
+      </div>
+
+      <RouterLink
+        v-if="!estaEnCaja"
+        to="/caja"
+        class="inline-flex shrink-0 items-center rounded-[4px] bg-leather px-3 py-1.5 text-xs font-medium text-superficie transition-colors hover:bg-leather-hover"
+      >
+        Abrir caja
+      </RouterLink>
+    </template>
   </div>
 </template>

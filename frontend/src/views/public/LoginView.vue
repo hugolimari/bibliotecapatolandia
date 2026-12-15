@@ -54,12 +54,17 @@ async function iniciarSesion() {
 </script>
 
 <template>
-  <div class="mx-auto max-w-md space-y-6 py-4">
-    <section class="card-editorial p-6 sm:p-8">
-      <div class="text-center">
-        <h1 class="font-serif text-3xl font-semibold tracking-tight text-tinta">Iniciar sesión</h1>
-        <p class="mt-1 text-sm text-secundario">
-          Accede a Biblioteca Patolandia según tu rol
+  <div class="mx-auto max-w-md space-y-6 px-4 py-12 sm:px-6">
+    <section class="panel-editorial p-6 sm:p-8">
+      <div class="border-b border-borde pb-5">
+        <p class="font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-leather">
+          Acceso de miembros y equipo
+        </p>
+        <h1 class="mt-2 font-serif text-3xl font-semibold tracking-tight text-espresso">
+          Iniciar sesión
+        </h1>
+        <p class="mt-1 text-sm text-mist">
+          Ingresa con tu correo registrado en Biblioteca Patolandia.
         </p>
       </div>
 
@@ -73,7 +78,7 @@ async function iniciarSesion() {
 
       <form class="mt-6 space-y-4" @submit.prevent="iniciarSesion">
         <div>
-          <label for="login-email" class="mb-1.5 block text-sm font-medium text-tinta">
+          <label for="login-email" class="label-editorial">
             Correo electrónico
           </label>
           <input
@@ -91,14 +96,14 @@ async function iniciarSesion() {
         </div>
 
         <div>
-          <div class="mb-1.5 flex items-center justify-between">
-            <label for="login-password" class="block text-sm font-medium text-tinta">
+          <div class="mb-1 flex items-center justify-between">
+            <label for="login-password" class="label-editorial mb-0">
               Contraseña
             </label>
             <button
               type="button"
               :aria-pressed="mostrarPassword"
-              class="inline-flex items-center gap-1 text-xs font-medium text-biblioteca hover:text-biblioteca-hover"
+              class="inline-flex items-center gap-1 text-xs font-medium text-espresso/75 hover:text-midnight"
               @click="mostrarPassword = !mostrarPassword"
             >
               <EyeOff v-if="mostrarPassword" class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
@@ -123,34 +128,34 @@ async function iniciarSesion() {
           :disabled="authStore.cargando"
           class="btn-primario w-full py-2.5"
         >
-          <LogIn class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <LogIn class="h-4 w-4 text-parchment" :stroke-width="1.75" aria-hidden="true" />
           <span>{{ authStore.cargando ? 'Ingresando...' : 'Iniciar sesión' }}</span>
         </button>
       </form>
 
-      <p class="mt-5 text-center text-sm text-secundario">
-        ¿Eres visitante nuevo?
-        <RouterLink to="/registro" class="font-semibold text-biblioteca hover:text-biblioteca-hover">
-          Crear cuenta de invitado
+      <p class="mt-6 border-t border-borde pt-5 text-center text-sm text-mist">
+        ¿Visitante nuevo?
+        <RouterLink to="/registro" class="font-medium text-espresso underline underline-offset-4 hover:text-midnight">
+          Crear cuenta de lector
         </RouterLink>
       </p>
     </section>
 
-    <section class="card-editorial p-4">
-      <p class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-secundario">
-        <KeyRound class="h-3.5 w-3.5 text-lectura" :stroke-width="1.75" aria-hidden="true" />
-        <span>Accesos rápidos de demostración (Seeder)</span>
+    <section class="panel-editorial p-4">
+      <p class="flex items-center gap-1.5 font-mono text-[0.6875rem] uppercase tracking-[0.1em] text-mist">
+        <KeyRound class="h-3.5 w-3.5 text-leather" :stroke-width="1.75" aria-hidden="true" />
+        <span>Accesos de demostración</span>
       </p>
-      <div class="mt-2.5 grid gap-2 sm:grid-cols-3">
+      <div class="mt-3 grid gap-2 sm:grid-cols-3">
         <button
           v-for="cuenta in cuentasDemo"
           :key="cuenta.email"
           type="button"
-          class="rounded-md border border-borde bg-papel px-3 py-2 text-left transition hover:border-biblioteca/50 hover:bg-hover"
+          class="rounded-[2px] border border-borde bg-papel px-3 py-2 text-left transition-colors hover:border-midnight hover:bg-papel-alt"
           @click="autocompletar(cuenta)"
         >
-          <span class="block text-xs font-bold text-tinta">{{ cuenta.rol }}</span>
-          <span class="block truncate text-[0.6875rem] text-secundario">{{ cuenta.email }}</span>
+          <span class="block text-xs font-semibold text-espresso">{{ cuenta.rol }}</span>
+          <span class="block truncate font-mono text-[0.625rem] text-mist">{{ cuenta.email }}</span>
         </button>
       </div>
     </section>

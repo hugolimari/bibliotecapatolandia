@@ -118,19 +118,26 @@ class IAService
     }
 
     /**
-     * Reenvía la consulta conversacional y las tarifas oficiales del servidor al chatbot FastAPI.
+     * Reenvía la consulta conversacional, tarifas oficiales y contexto opcional al chatbot FastAPI.
      *
-     * @return array{respuesta: string, libros_recomendados: array<int, mixed>}
+     * @param  array<string, mixed>|null  $contexto
+     * @return array{respuesta: string, libros_recomendados: array<int, mixed>, sugerencias: array<int, string>, contexto: array<string, mixed>|null}
      */
-    public function chat(string $mensaje): array
+    public function chat(string $mensaje, ?array $contexto = null): array
     {
+        $payload = [
+            'mensaje' => $mensaje,
+            'tarifas' => config('tarifas'),
+        ];
+
+        if ($contexto !== null && $contexto !== []) {
+            $payload['contexto'] = $contexto;
+        }
+
         try {
             $respuesta = Http::timeout(10)
                 ->acceptJson()
-                ->post($this->baseUrl().'/chat', [
-                    'mensaje' => $mensaje,
-                    'tarifas' => config('tarifas'),
-                ]);
+                ->post($this->baseUrl().'/chat', $payload);
         } catch (ConnectionException) {
             throw new HttpResponseException(response()->json([
                 'message' => 'El servicio de asistente virtual no está disponible en este momento.',
@@ -150,11 +157,24 @@ class IAService
             ], Response::HTTP_BAD_GATEWAY));
         }
 
+        $sugerencias = [];
+        if (is_array($datos['sugerencias'] ?? null)) {
+            foreach ($datos['sugerencias'] as $item) {
+                if (is_string($item) && trim($item) !== '') {
+                    $sugerencias[] = trim($item);
+                }
+            }
+        }
+
         return [
             'respuesta' => (string) $datos['respuesta'],
             'libros_recomendados' => is_array($datos['libros_recomendados'] ?? null)
                 ? $datos['libros_recomendados']
                 : [],
+            'sugerencias' => $sugerencias,
+            'contexto' => is_array($datos['contexto'] ?? null)
+                ? $datos['contexto']
+                : null,
         ];
     }
 

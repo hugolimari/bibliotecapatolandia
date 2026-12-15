@@ -55,9 +55,9 @@ export function normalizarHoraHM(hora) {
 
 export const METODOS_PAGO = [
   { value: 'efectivo', label: 'Efectivo' },
+  { value: 'qr', label: 'QR' },
   { value: 'tarjeta', label: 'Tarjeta' },
   { value: 'transferencia', label: 'Transferencia' },
-  { value: 'qr', label: 'QR' },
 ]
 
 export function etiquetaMetodoPago(metodo) {
@@ -65,9 +65,24 @@ export function etiquetaMetodoPago(metodo) {
 }
 
 export const TARIFAS_SALA = {
-  por_hora: { label: 'Por hora', precio: '10.00', descripcion: 'Bs 10.00 / hora (activación el mismo día)' },
-  por_dia: { label: 'Por día', precio: '35.00', descripcion: 'Bs 35.00 / día completo (hasta 23:59)' },
-  mensual: { label: 'Mensual', precio: '200.00', descripcion: 'Bs 200.00 / 30 días continuos' },
+  por_hora: {
+    label: 'Por hora',
+    precio: '10.00',
+    descripcion: 'Acceso inmediato a sala y consulta de ejemplares',
+    detalleCorto: 'Activación el mismo día',
+  },
+  por_dia: {
+    label: 'Por día',
+    precio: '35.00',
+    descripcion: 'Jornada completa sin límite de títulos en sala',
+    detalleCorto: 'Vigente hasta el cierre de jornada',
+  },
+  mensual: {
+    label: 'Mensual',
+    precio: '200.00',
+    descripcion: 'Acceso ilimitado, prioridad en novedades y eventos',
+    detalleCorto: '30 días continuos de acceso',
+  },
 }
 
 export function etiquetaTipoPase(tipo) {
@@ -76,56 +91,63 @@ export function etiquetaTipoPase(tipo) {
 
 export function claseEstadoPase(estado) {
   const mapa = {
-    emitido: 'bg-hover text-biblioteca border-biblioteca-borde',
+    emitido: 'bg-papel-alt text-midnight border-borde-fuerte',
     activo: 'bg-exito-fondo text-exito border-exito-borde',
-    pausado: 'bg-lectura-fondo text-lectura border-lectura-borde',
+    pausado: 'bg-advertencia-fondo text-advertencia border-advertencia-borde',
     cancelado: 'bg-alerta-fondo text-alerta border-alerta-borde',
-    expirado: 'bg-hover text-secundario border-borde',
+    expirado: 'bg-papel-alt text-mist border-borde',
   }
-  return mapa[estado] ?? 'bg-hover text-secundario border-borde'
+  return mapa[estado] ?? 'bg-papel-alt text-mist border-borde'
 }
 
 /**
- * Devuelve tokens visuales sobrios y editoriales para portadas tipográficas según categoría.
+ * Devuelve una paleta editorial sobria para portadas tipográficas según categoría.
+ * Variaciones: #111B2F, #603A2A, #2A1B15, #3A4A40, #4B3B47 con marco en #CDB58E.
  *
  * @param {string | null | undefined} categoria
- * @returns {{ lomo: string, banda: string, etiqueta: string, fondo: string }}
+ * @returns {{ fondoHex: string, lomoHex: string, acentoHex: string, motivo: string }}
  */
 export function estiloPortadaCategoria(categoria) {
-  const variantes = [
-    {
-      lomo: 'bg-biblioteca',
-      banda: 'border-t-biblioteca',
-      etiqueta: 'text-biblioteca',
-      fondo: 'bg-hover',
-    },
-    {
-      lomo: 'bg-lectura',
-      banda: 'border-t-lectura',
-      etiqueta: 'text-lectura',
-      fondo: 'bg-[#FEF8EB]',
-    },
-    {
-      lomo: 'bg-tinta',
-      banda: 'border-t-tinta',
-      etiqueta: 'text-tinta',
-      fondo: 'bg-hover',
-    },
-    {
-      lomo: 'bg-exito',
-      banda: 'border-t-exito',
-      etiqueta: 'text-exito',
-      fondo: 'bg-[#F3F6F4]',
-    },
-    {
-      lomo: 'bg-secundario',
-      banda: 'border-t-secundario',
-      etiqueta: 'text-secundario',
-      fondo: 'bg-[#F7F5F0]',
-    },
-  ]
-
   const texto = String(categoria || 'General').trim().toLowerCase()
+
+  const porCategoriaConocida = {
+    'programación': {
+      fondoHex: '#111B2F',
+      lomoHex: '#0B1220',
+      acentoHex: '#CDB58E',
+      motivo: 'grid',
+    },
+    'literatura': {
+      fondoHex: '#603A2A',
+      lomoHex: '#46291D',
+      acentoHex: '#CDB58E',
+      motivo: 'frame',
+    },
+    'ciencia y tecnología': {
+      fondoHex: '#3A4A40',
+      lomoHex: '#28352D',
+      acentoHex: '#CDB58E',
+      motivo: 'orbital',
+    },
+    'historia y filosofía': {
+      fondoHex: '#2A1B15',
+      lomoHex: '#1C110D',
+      acentoHex: '#CDB58E',
+      motivo: 'pillar',
+    },
+    'negocios y economía': {
+      fondoHex: '#4B3B47',
+      lomoHex: '#352932',
+      acentoHex: '#CDB58E',
+      motivo: 'ledger',
+    },
+  }
+
+  if (porCategoriaConocida[texto]) {
+    return porCategoriaConocida[texto]
+  }
+
+  const variantes = Object.values(porCategoriaConocida)
   let hash = 0
   for (let i = 0; i < texto.length; i += 1) {
     hash = (hash * 31 + texto.charCodeAt(i)) % 997

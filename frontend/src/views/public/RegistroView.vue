@@ -40,12 +40,17 @@ async function registrar() {
 </script>
 
 <template>
-  <div class="mx-auto max-w-md py-4">
-    <section class="card-editorial p-6 sm:p-8">
-      <div class="text-center">
-        <h1 class="font-serif text-3xl font-semibold tracking-tight text-tinta">Crear cuenta</h1>
-        <p class="mt-1 text-sm text-secundario">
-          Registro público como invitado de Biblioteca Patolandia
+  <div class="mx-auto max-w-md px-4 py-12 sm:px-6">
+    <section class="panel-editorial p-6 sm:p-8">
+      <div class="border-b border-borde pb-5">
+        <p class="font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-leather">
+          Registro de visitantes
+        </p>
+        <h1 class="mt-2 font-serif text-3xl font-semibold tracking-tight text-espresso">
+          Crear cuenta
+        </h1>
+        <p class="mt-1 text-sm text-mist">
+          Regístrate para acceder a novedades y agilizar tus pases en sala de lectura.
         </p>
       </div>
 
@@ -59,7 +64,7 @@ async function registrar() {
 
       <form class="mt-6 space-y-4" @submit.prevent="registrar">
         <div>
-          <label for="reg-nombre" class="mb-1.5 block text-sm font-medium text-tinta">
+          <label for="reg-nombre" class="label-editorial">
             Nombre completo
           </label>
           <input
@@ -77,7 +82,7 @@ async function registrar() {
         </div>
 
         <div>
-          <label for="reg-email" class="mb-1.5 block text-sm font-medium text-tinta">
+          <label for="reg-email" class="label-editorial">
             Correo electrónico
           </label>
           <input
@@ -96,14 +101,14 @@ async function registrar() {
         </div>
 
         <div>
-          <div class="mb-1.5 flex items-center justify-between">
-            <label for="reg-password" class="block text-sm font-medium text-tinta">
+          <div class="mb-1 flex items-center justify-between">
+            <label for="reg-password" class="label-editorial mb-0">
               Contraseña
             </label>
             <button
               type="button"
               :aria-pressed="mostrarPassword"
-              class="inline-flex items-center gap-1 text-xs font-medium text-biblioteca hover:text-biblioteca-hover"
+              class="inline-flex items-center gap-1 text-xs font-medium text-espresso/75 hover:text-midnight"
               @click="mostrarPassword = !mostrarPassword"
             >
               <EyeOff v-if="mostrarPassword" class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
@@ -123,11 +128,13 @@ async function registrar() {
             aria-describedby="reg-password-help"
             class="input-editorial py-2.5"
           />
-          <p id="reg-password-help" class="mt-1 text-xs text-secundario">Mínimo 8 caracteres.</p>
+          <p id="reg-password-help" class="mt-1 font-mono text-[0.6875rem] text-mist">
+            Mínimo 8 caracteres.
+          </p>
         </div>
 
         <div>
-          <label for="reg-password-confirm" class="mb-1.5 block text-sm font-medium text-tinta">
+          <label for="reg-password-confirm" class="label-editorial">
             Confirmar contraseña
           </label>
           <input
@@ -148,14 +155,14 @@ async function registrar() {
           :disabled="authStore.cargando"
           class="btn-primario w-full py-2.5"
         >
-          <UserPlus class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <UserPlus class="h-4 w-4 text-parchment" :stroke-width="1.75" aria-hidden="true" />
           <span>{{ authStore.cargando ? 'Creando cuenta...' : 'Crear cuenta' }}</span>
         </button>
       </form>
 
-      <p class="mt-5 text-center text-sm text-secundario">
+      <p class="mt-6 border-t border-borde pt-5 text-center text-sm text-mist">
         ¿Ya tienes una cuenta?
-        <RouterLink to="/login" class="font-semibold text-biblioteca hover:text-biblioteca-hover">
+        <RouterLink to="/login" class="font-medium text-espresso underline underline-offset-4 hover:text-midnight">
           Inicia sesión aquí
         </RouterLink>
       </p>

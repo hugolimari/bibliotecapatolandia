@@ -161,24 +161,27 @@ onMounted(() => {
 
 <template>
   <div class="space-y-6">
-    <div class="no-print flex flex-wrap items-center justify-between gap-3 border-b border-borde pb-4">
+    <header class="no-print flex flex-wrap items-end justify-between gap-3 border-b border-borde pb-4">
       <div>
-        <h1 class="font-serif text-2xl font-semibold tracking-tight text-tinta sm:text-3xl">
+        <p class="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-mist">
+          Operación diaria
+        </p>
+        <h1 class="mt-1 font-serif text-3xl font-semibold tracking-tight text-espresso">
           Control y Arqueo de Caja
         </h1>
-        <p class="mt-1 text-sm text-secundario">
-          Apertura de turno, registro de egresos/ajustes manuales y cierre con desglose por método de pago.
+        <p class="mt-1 text-sm text-mist">
+          Apertura de turno, registro de egresos o ajustes manuales y cierre con desglose por método de pago.
         </p>
       </div>
       <button
         type="button"
-        class="btn-secundario"
+        class="btn-secundario text-xs"
         @click="cargarEstadoYMovimientos"
       >
-        <RefreshCw class="h-4 w-4 text-secundario" :stroke-width="1.75" aria-hidden="true" />
+        <RefreshCw class="h-3.5 w-3.5 text-mist" :stroke-width="1.75" aria-hidden="true" />
         <span>Actualizar estado</span>
       </button>
-    </div>
+    </header>
 
     <div v-if="errorGeneral" role="alert" class="alerta-error no-print">
       <AlertCircle class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
@@ -193,75 +196,73 @@ onMounted(() => {
     <!-- Resumen de arqueo tras cierre -->
     <section
       v-if="resumenCierre"
-      class="card-editorial print-area p-5 sm:p-6"
+      class="panel-editorial print-area p-6"
     >
       <div class="flex flex-wrap items-start justify-between gap-4 border-b border-borde pb-4">
         <div>
-          <span class="inline-flex items-center rounded-md border border-exito-borde bg-exito-fondo px-2.5 py-0.5 text-xs font-semibold text-exito tabular-nums">
+          <span class="inline-flex items-center rounded-[2px] border border-exito-borde bg-exito-fondo px-2 py-0.5 font-mono text-[0.6875rem] font-semibold text-exito">
             Arqueo finalizado · Caja #{{ resumenCierre.caja?.id }}
           </span>
-          <h2 class="mt-2 font-serif text-xl font-semibold text-tinta">Resumen de cierre de caja</h2>
-          <p class="mt-0.5 text-xs text-secundario">
+          <h2 class="mt-2 font-serif text-2xl font-semibold text-espresso">Resumen de cierre de caja</h2>
+          <p class="mt-0.5 font-mono text-xs text-mist">
             Apertura: {{ formatearFechaHora(resumenCierre.caja?.fecha_apertura) }} ·
             Cierre: {{ formatearFechaHora(resumenCierre.caja?.fecha_cierre) }}
           </p>
         </div>
 
         <div class="no-print flex items-center gap-2">
-          <button
-            type="button"
-            class="btn-secundario px-3 py-1.5 text-xs"
-            @click="imprimirArqueo"
-          >
-            <Printer class="h-3.5 w-3.5 text-secundario" :stroke-width="1.75" aria-hidden="true" />
+          <button type="button" class="btn-secundario px-3 py-1.5 text-xs" @click="imprimirArqueo">
+            <Printer class="h-3.5 w-3.5 text-mist" :stroke-width="1.75" aria-hidden="true" />
             <span>Imprimir</span>
           </button>
           <button
             type="button"
-            class="btn-secundario px-3 py-1.5 text-xs text-secundario hover:text-tinta"
+            class="btn-secundario px-3 py-1.5 text-xs text-mist hover:text-espresso"
             @click="resumenCierre = null"
           >
-            Ocultar resumen
+            Ocultar
           </button>
         </div>
       </div>
 
-      <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <div class="rounded-md border border-borde bg-papel p-3.5">
-          <p class="text-xs font-medium text-secundario">Monto inicial</p>
-          <p class="mt-1 text-base font-bold text-tinta tabular-nums">{{ formatearBs(resumenCierre.monto_inicial) }}</p>
+      <div class="mt-4 grid divide-y divide-borde border border-borde bg-papel sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-5">
+        <div class="p-4">
+          <p class="font-mono text-[0.625rem] uppercase tracking-wider text-mist">Monto inicial</p>
+          <p class="mt-1 font-mono text-base font-semibold text-espresso">{{ formatearBs(resumenCierre.monto_inicial) }}</p>
         </div>
-        <div class="rounded-md border border-exito-borde bg-exito-fondo p-3.5">
-          <p class="text-xs font-medium text-exito">Ingresos efectivo</p>
-          <p class="mt-1 text-base font-bold text-exito tabular-nums">{{ formatearBs(resumenCierre.ingresos_efectivo) }}</p>
+        <div class="bg-exito-fondo/60 p-4">
+          <p class="font-mono text-[0.625rem] uppercase tracking-wider text-exito">Ingresos efectivo</p>
+          <p class="mt-1 font-mono text-base font-semibold text-exito">{{ formatearBs(resumenCierre.ingresos_efectivo) }}</p>
         </div>
-        <div class="rounded-md border border-alerta-borde bg-alerta-fondo p-3.5">
-          <p class="text-xs font-medium text-alerta">Egresos efectivo</p>
-          <p class="mt-1 text-base font-bold text-alerta tabular-nums">{{ formatearBs(resumenCierre.egresos_efectivo) }}</p>
+        <div class="bg-alerta-fondo/60 p-4">
+          <p class="font-mono text-[0.625rem] uppercase tracking-wider text-alerta">Egresos efectivo</p>
+          <p class="mt-1 font-mono text-base font-semibold text-alerta">{{ formatearBs(resumenCierre.egresos_efectivo) }}</p>
         </div>
-        <div class="rounded-md border border-borde bg-papel p-3.5">
-          <p class="text-xs font-semibold text-biblioteca">Esperado (efectivo)</p>
-          <p class="mt-1 text-base font-bold text-biblioteca tabular-nums">{{ formatearBs(resumenCierre.monto_esperado) }}</p>
+        <div class="p-4">
+          <p class="font-mono text-[0.625rem] uppercase tracking-wider text-midnight">Esperado (efectivo)</p>
+          <p class="mt-1 font-mono text-base font-semibold text-midnight">{{ formatearBs(resumenCierre.monto_esperado) }}</p>
         </div>
         <div
-          class="rounded-md border p-3.5"
+          class="p-4"
           :class="
             Number(resumenCierre.diferencia) === 0
-              ? 'border-exito-borde bg-exito-fondo text-exito'
+              ? 'bg-exito-fondo text-exito'
               : Number(resumenCierre.diferencia) > 0
-                ? 'border-lectura-borde bg-lectura-fondo text-lectura'
-                : 'border-alerta-borde bg-alerta-fondo text-alerta'
+                ? 'bg-advertencia-fondo text-advertencia'
+                : 'bg-alerta-fondo text-alerta'
           "
         >
-          <p class="text-xs font-semibold tabular-nums">
-            Diferencia (Declarado: {{ formatearBs(resumenCierre.monto_final_declarado) }})
+          <p class="font-mono text-[0.625rem] uppercase tracking-wider">
+            Diferencia (Decl: {{ formatearBs(resumenCierre.monto_final_declarado) }})
           </p>
-          <p class="mt-1 text-base font-bold tabular-nums">{{ formatearBs(resumenCierre.diferencia) }}</p>
+          <p class="mt-1 font-mono text-base font-semibold">{{ formatearBs(resumenCierre.diferencia) }}</p>
         </div>
       </div>
 
       <div class="mt-5">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-secundario">Desglose por método de pago</h3>
+        <h3 class="font-mono text-[0.6875rem] uppercase tracking-[0.1em] text-mist">
+          Desglose por método de pago
+        </h3>
         <div
           v-if="resumenCierre.desglose_por_metodo && Object.keys(resumenCierre.desglose_por_metodo).length > 0"
           class="mt-2.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
@@ -269,47 +270,49 @@ onMounted(() => {
           <div
             v-for="(totales, metodo) in resumenCierre.desglose_por_metodo"
             :key="metodo"
-            class="rounded-md border border-borde bg-papel p-3.5"
+            class="rounded-[2px] border border-borde bg-papel p-3.5"
           >
-            <p class="text-xs font-bold uppercase tracking-wider text-tinta">
+            <p class="font-mono text-xs font-semibold uppercase tracking-wider text-espresso">
               {{ etiquetaMetodoPago(metodo) }}
             </p>
             <dl class="mt-2 space-y-1 text-xs">
               <div class="flex justify-between">
-                <dt class="text-secundario">Ingresos:</dt>
-                <dd class="font-semibold text-exito tabular-nums">{{ formatearBs(totales.ingresos) }}</dd>
+                <dt class="text-mist">Ingresos</dt>
+                <dd class="font-mono font-semibold text-exito">{{ formatearBs(totales.ingresos) }}</dd>
               </div>
               <div class="flex justify-between">
-                <dt class="text-secundario">Egresos:</dt>
-                <dd class="font-semibold text-alerta tabular-nums">{{ formatearBs(totales.egresos) }}</dd>
+                <dt class="text-mist">Egresos</dt>
+                <dd class="font-mono font-semibold text-alerta">{{ formatearBs(totales.egresos) }}</dd>
               </div>
               <div class="flex justify-between border-t border-borde pt-1">
-                <dt class="font-semibold text-tinta">Neto:</dt>
-                <dd class="font-bold text-tinta tabular-nums">{{ formatearBs(totales.neto) }}</dd>
+                <dt class="font-semibold text-espresso">Neto</dt>
+                <dd class="font-mono font-semibold text-espresso">{{ formatearBs(totales.neto) }}</dd>
               </div>
             </dl>
           </div>
         </div>
-        <p v-else class="mt-2 text-xs text-secundario">No se registraron movimientos en esta caja.</p>
+        <p v-else class="mt-2 text-xs text-mist">No se registraron movimientos en esta caja.</p>
       </div>
     </section>
 
     <!-- Apertura de caja -->
     <section
       v-if="!cajaStore.tieneCajaAbierta"
-      class="card-editorial no-print mx-auto max-w-lg p-6"
+      class="panel-editorial no-print mx-auto max-w-lg p-6"
     >
-      <div class="flex items-center gap-2.5">
-        <Wallet class="h-5 w-5 text-biblioteca" :stroke-width="1.75" aria-hidden="true" />
-        <h2 class="font-serif text-xl font-semibold text-tinta">Abrir nueva caja</h2>
+      <div class="flex items-center gap-2.5 border-b border-borde pb-4">
+        <Wallet class="h-5 w-5 text-midnight" :stroke-width="1.75" aria-hidden="true" />
+        <div>
+          <h2 class="font-serif text-2xl font-semibold text-espresso">Abrir nueva caja</h2>
+          <p class="text-xs text-mist">
+            Ingresa el efectivo inicial disponible en el cajón para comenzar tu turno.
+          </p>
+        </div>
       </div>
-      <p class="mt-1 text-sm text-secundario">
-        Ingresa el efectivo inicial disponible en el cajón para comenzar tu turno operativo.
-      </p>
 
       <form class="mt-5 space-y-4" @submit.prevent="abrirCaja">
         <div>
-          <label for="monto-inicial" class="mb-1.5 block text-sm font-medium text-tinta">
+          <label for="monto-inicial" class="label-editorial">
             Monto inicial en efectivo (Bs)
           </label>
           <input
@@ -319,7 +322,7 @@ onMounted(() => {
             step="0.01"
             min="0"
             required
-            class="input-editorial py-2.5 font-semibold tabular-nums"
+            class="input-editorial py-2.5 font-mono text-base font-semibold"
           />
         </div>
 
@@ -335,78 +338,66 @@ onMounted(() => {
 
     <!-- Panel de caja abierta -->
     <template v-else>
-      <div class="no-print grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="card-editorial p-4">
-          <p class="text-xs font-semibold uppercase tracking-wider text-secundario">Caja activa</p>
-          <p class="mt-1 font-serif text-2xl font-semibold text-tinta tabular-nums">#{{ cajaStore.cajaActual.id }}</p>
-          <p class="mt-0.5 text-xs text-secundario">
-            Desde {{ formatearFechaHora(cajaStore.cajaActual.fecha_apertura) }}
+      <div class="no-print grid divide-y divide-borde border border-borde bg-superficie sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+        <div class="p-4">
+          <p class="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-mist">Caja activa</p>
+          <p class="mt-1 font-mono text-2xl font-semibold text-espresso">#{{ cajaStore.cajaActual.id }}</p>
+          <p class="mt-1 font-mono text-[0.6875rem] text-mist">
+            {{ formatearFechaHora(cajaStore.cajaActual.fecha_apertura) }}
           </p>
         </div>
 
-        <div class="card-editorial p-4">
-          <p class="text-xs font-semibold uppercase tracking-wider text-secundario">Monto inicial</p>
-          <p class="mt-1 font-serif text-2xl font-semibold text-tinta tabular-nums">
+        <div class="p-4">
+          <p class="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-mist">Monto inicial</p>
+          <p class="mt-1 font-mono text-2xl font-semibold text-espresso">
             {{ formatearBs(cajaStore.cajaActual.monto_inicial) }}
           </p>
-          <p class="mt-0.5 text-xs text-secundario">Base de apertura</p>
+          <p class="mt-1 text-xs text-mist">Base de apertura</p>
         </div>
 
-        <div class="rounded-lg border border-exito-borde bg-exito-fondo p-4">
-          <p class="text-xs font-semibold uppercase tracking-wider text-exito">Efectivo estimado en cajón</p>
-          <p class="mt-1 font-serif text-2xl font-semibold text-exito tabular-nums">
+        <div class="bg-exito-fondo/55 p-4">
+          <p class="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-exito">Efectivo estimado</p>
+          <p class="mt-1 font-mono text-2xl font-semibold text-exito">
             {{ formatearBs(resumenVivo.efectivoEsperadoEstimado) }}
           </p>
-          <p class="mt-0.5 text-xs text-exito tabular-nums">
+          <p class="mt-1 font-mono text-[0.6875rem] text-exito">
             +{{ formatearBs(resumenVivo.ingresosEfectivo) }} / -{{ formatearBs(resumenVivo.egresosEfectivo) }}
           </p>
         </div>
 
-        <div class="card-editorial p-4">
-          <p class="text-xs font-semibold uppercase tracking-wider text-secundario">Movimientos registrados</p>
-          <p class="mt-1 font-serif text-2xl font-semibold text-biblioteca tabular-nums">{{ movimientos.length }}</p>
-          <p class="mt-0.5 text-xs text-secundario tabular-nums">
-            Ingresos totales: {{ formatearBs(resumenVivo.ingresosTotales) }}
+        <div class="p-4">
+          <p class="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-mist">Movimientos</p>
+          <p class="mt-1 font-mono text-2xl font-semibold text-midnight">{{ movimientos.length }}</p>
+          <p class="mt-1 font-mono text-[0.6875rem] text-mist">
+            Ingresos: {{ formatearBs(resumenVivo.ingresosTotales) }}
           </p>
         </div>
       </div>
 
       <div class="no-print grid gap-6 lg:grid-cols-2">
         <!-- Registrar movimiento manual -->
-        <section class="card-editorial p-5">
-          <div class="flex items-center gap-2">
-            <PlusCircle class="h-4 w-4 text-biblioteca" :stroke-width="1.75" aria-hidden="true" />
-            <h2 class="font-serif text-lg font-semibold text-tinta">Registrar egreso o ajuste manual</h2>
+        <section class="panel-editorial p-5">
+          <div class="flex items-center gap-2 border-b border-borde pb-3">
+            <PlusCircle class="h-4 w-4 text-midnight" :stroke-width="1.75" aria-hidden="true" />
+            <h2 class="font-serif text-xl font-semibold text-espresso">Registrar egreso o ajuste manual</h2>
           </div>
-          <p class="mt-0.5 text-xs text-secundario">
+          <p class="mt-2 text-xs text-mist">
             Registra salidas de efectivo (egresos) o ajustes positivos sobre la caja abierta.
           </p>
 
           <form class="mt-4 space-y-3.5" @submit.prevent="registrarMovimiento">
             <div class="grid gap-3 sm:grid-cols-2">
               <div>
-                <label for="mov-tipo" class="mb-1 block text-xs font-semibold text-tinta">
-                  Tipo de movimiento
-                </label>
-                <select
-                  id="mov-tipo"
-                  v-model="formMovimiento.tipo_movimiento"
-                  class="input-editorial px-3"
-                >
+                <label for="mov-tipo" class="label-editorial">Tipo de movimiento</label>
+                <select id="mov-tipo" v-model="formMovimiento.tipo_movimiento" class="input-editorial">
                   <option value="egreso">Egreso (salida)</option>
                   <option value="ajuste">Ajuste (ingreso manual)</option>
                 </select>
               </div>
 
               <div>
-                <label for="mov-metodo" class="mb-1 block text-xs font-semibold text-tinta">
-                  Método de pago
-                </label>
-                <select
-                  id="mov-metodo"
-                  v-model="formMovimiento.metodo_pago"
-                  class="input-editorial px-3"
-                >
+                <label for="mov-metodo" class="label-editorial">Método de pago</label>
+                <select id="mov-metodo" v-model="formMovimiento.metodo_pago" class="input-editorial">
                   <option v-for="m in METODOS_PAGO" :key="m.value" :value="m.value">
                     {{ m.label }}
                   </option>
@@ -415,9 +406,7 @@ onMounted(() => {
             </div>
 
             <div>
-              <label for="mov-monto" class="mb-1 block text-xs font-semibold text-tinta">
-                Monto (Bs)
-              </label>
+              <label for="mov-monto" class="label-editorial">Monto (Bs)</label>
               <input
                 id="mov-monto"
                 v-model="formMovimiento.monto"
@@ -426,21 +415,19 @@ onMounted(() => {
                 min="0.01"
                 required
                 placeholder="0.00"
-                class="input-editorial px-3 tabular-nums"
+                class="input-editorial font-mono"
               />
             </div>
 
             <div>
-              <label for="mov-desc" class="mb-1 block text-xs font-semibold text-tinta">
-                Descripción
-              </label>
+              <label for="mov-desc" class="label-editorial">Descripción</label>
               <input
                 id="mov-desc"
                 v-model="formMovimiento.descripcion"
                 type="text"
                 maxlength="255"
-                placeholder="Ej. Compra de material de limpieza o ajuste de cambio"
-                class="input-editorial px-3"
+                placeholder="Ej. Compra de material o ajuste de cambio"
+                class="input-editorial"
               />
             </div>
 
@@ -455,26 +442,27 @@ onMounted(() => {
         </section>
 
         <!-- Cerrar caja -->
-        <section class="flex flex-col justify-between rounded-lg border border-alerta-borde bg-superficie p-5">
+        <section class="flex flex-col justify-between rounded-[2px] border border-alerta-borde bg-superficie p-5">
           <div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 border-b border-alerta-borde/60 pb-3">
               <Lock class="h-4 w-4 text-alerta" :stroke-width="1.75" aria-hidden="true" />
-              <h2 class="font-serif text-lg font-semibold text-tinta">Cerrar caja (Arqueo)</h2>
+              <h2 class="font-serif text-xl font-semibold text-espresso">Cerrar caja (Arqueo)</h2>
             </div>
-            <p class="mt-0.5 text-xs text-secundario">
-              Cuenta el efectivo físico en tu cajón e ingrésalo abajo. El servidor calculará el monto esperado en efectivo
-              y el desglose completo por método de pago.
+            <p class="mt-2 text-xs text-mist">
+              Cuenta el efectivo físico en el cajón e ingrésalo abajo para calcular la diferencia y el desglose completo por método de pago.
             </p>
 
-            <div class="mt-4 flex items-center justify-between rounded-md border border-borde bg-papel px-3.5 py-2.5 text-xs text-secundario">
-              <span>Efectivo esperado estimado:</span>
-              <strong class="text-sm font-bold text-tinta tabular-nums">{{ formatearBs(resumenVivo.efectivoEsperadoEstimado) }}</strong>
+            <div class="mt-4 flex items-center justify-between border border-borde bg-papel px-3.5 py-2.5 text-xs">
+              <span class="text-mist">Efectivo esperado estimado</span>
+              <strong class="font-mono text-sm font-semibold text-espresso">
+                {{ formatearBs(resumenVivo.efectivoEsperadoEstimado) }}
+              </strong>
             </div>
           </div>
 
           <form class="mt-4 space-y-3.5" @submit.prevent="abrirConfirmacionCierre">
             <div>
-              <label for="monto-final-declarado" class="mb-1 block text-xs font-semibold text-tinta">
+              <label for="monto-final-declarado" class="label-editorial">
                 Monto final declarado en efectivo (Bs)
               </label>
               <input
@@ -484,7 +472,7 @@ onMounted(() => {
                 step="0.01"
                 min="0"
                 required
-                class="input-editorial px-3 py-2.5 font-semibold tabular-nums focus:border-alerta"
+                class="input-editorial py-2.5 font-mono text-base font-semibold focus:border-alerta"
               />
             </div>
 
@@ -500,12 +488,12 @@ onMounted(() => {
       </div>
 
       <!-- Tabla de movimientos -->
-      <section class="card-editorial no-print overflow-hidden">
+      <section class="panel-editorial no-print overflow-hidden">
         <div class="flex items-center justify-between border-b border-borde px-5 py-3.5">
-          <h2 id="tabla-movimientos-titulo" class="font-serif text-lg font-semibold text-tinta tabular-nums">
-            Movimientos de la caja #{{ cajaStore.cajaActual.id }}
+          <h2 id="tabla-movimientos-titulo" class="font-serif text-xl font-semibold text-espresso">
+            Movimientos de la caja <span class="font-mono text-base">#{{ cajaStore.cajaActual.id }}</span>
           </h2>
-          <span class="text-xs font-medium text-secundario tabular-nums">{{ movimientos.length }} registros</span>
+          <span class="font-mono text-xs text-mist">{{ movimientos.length }} registros</span>
         </div>
 
         <div
@@ -527,20 +515,20 @@ onMounted(() => {
             </thead>
             <tbody class="bg-superficie">
               <tr v-if="cargandoMovimientos">
-                <td colspan="6" class="py-6 text-center text-secundario">Cargando movimientos...</td>
+                <td colspan="6" class="py-6 text-center font-mono text-xs text-mist">Cargando movimientos...</td>
               </tr>
               <tr v-else-if="movimientos.length === 0">
-                <td colspan="6" class="py-6 text-center text-secundario">
+                <td colspan="6" class="py-6 text-center text-sm text-mist">
                   Aún no hay movimientos registrados en esta caja.
                 </td>
               </tr>
               <tr v-for="mov in movimientos" :key="mov.id">
-                <td class="whitespace-nowrap text-xs text-secundario tabular-nums">
+                <td class="whitespace-nowrap font-mono text-xs text-mist">
                   {{ formatearFechaHora(mov.created_at) }}
                 </td>
                 <td class="whitespace-nowrap">
                   <span
-                    class="rounded-md border px-2 py-0.5 text-[0.6875rem] font-semibold uppercase"
+                    class="rounded-[2px] border px-2 py-0.5 font-mono text-[0.625rem] font-semibold uppercase"
                     :class="
                       mov.tipo_movimiento === 'ingreso'
                         ? 'border-exito-borde bg-exito-fondo text-exito'
@@ -550,16 +538,16 @@ onMounted(() => {
                     {{ mov.tipo_movimiento }}
                   </span>
                 </td>
-                <td class="whitespace-nowrap text-xs font-medium text-tinta">
+                <td class="whitespace-nowrap text-xs font-medium text-espresso">
                   {{ etiquetaOrigenMovimiento(mov.origen_tipo) }}
-                  <span v-if="mov.origen_id" class="font-mono text-secundario tabular-nums">#{{ mov.origen_id }}</span>
+                  <span v-if="mov.origen_id" class="font-mono text-mist">#{{ mov.origen_id }}</span>
                 </td>
-                <td class="whitespace-nowrap text-xs text-secundario">
+                <td class="whitespace-nowrap text-xs text-mist">
                   {{ etiquetaMetodoPago(mov.metodo_pago) }}
                 </td>
-                <td class="text-xs text-secundario">{{ mov.descripcion || '—' }}</td>
+                <td class="text-xs text-espresso/80">{{ mov.descripcion || '—' }}</td>
                 <td
-                  class="whitespace-nowrap text-right font-semibold tabular-nums"
+                  class="whitespace-nowrap text-right font-mono text-xs font-semibold"
                   :class="mov.tipo_movimiento === 'ingreso' ? 'text-exito' : 'text-alerta'"
                 >
                   {{ mov.tipo_movimiento === 'egreso' ? '-' : '+' }}{{ formatearBs(mov.monto) }}
@@ -580,28 +568,19 @@ onMounted(() => {
       @cancel="manejarCancelDialogo($event, dialogCerrarRef)"
       @click="manejarClickBackdrop($event, dialogCerrarRef)"
     >
-      <h2 id="dialog-cerrar-titulo" class="font-serif text-xl font-semibold text-tinta">
+      <h1 id="dialog-cerrar-titulo" class="font-serif text-2xl font-semibold text-espresso">
         ¿Confirmar cierre de caja?
-      </h2>
-      <p class="mt-2 text-sm text-secundario">
-        Se cerrará la caja #{{ cajaStore.cajaActual?.id }} con un efectivo declarado de
-        <strong class="font-bold text-tinta tabular-nums">{{ formatearBs(montoFinalDeclaradoInput) }}</strong>.
+      </h1>
+      <p class="mt-2 text-sm text-mist">
+        Se cerrará la caja <span class="font-mono text-espresso">#{{ cajaStore.cajaActual?.id }}</span> con un efectivo declarado de
+        <strong class="font-mono font-semibold text-espresso">{{ formatearBs(montoFinalDeclaradoInput) }}</strong>.
         Una vez cerrada no podrás registrar más ventas ni movimientos en ella.
       </p>
-      <div class="mt-5 flex justify-end gap-2">
-        <button
-          type="button"
-          autofocus
-          class="btn-secundario"
-          @click="cancelarCierre"
-        >
+      <div class="mt-6 flex justify-end gap-2 border-t border-borde pt-4">
+        <button type="button" autofocus class="btn-secundario" @click="cancelarCierre">
           Cancelar
         </button>
-        <button
-          type="button"
-          class="btn-peligro"
-          @click="confirmarCerrarCaja"
-        >
+        <button type="button" class="btn-peligro" @click="confirmarCerrarCaja">
           Sí, cerrar caja
         </button>
       </div>

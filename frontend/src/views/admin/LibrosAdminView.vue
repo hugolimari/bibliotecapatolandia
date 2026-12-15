@@ -1,6 +1,7 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
-import { AlertCircle, CheckCircle2, Pencil, Plus, Search, Trash2, X } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { AlertCircle, CheckCircle2, ImagePlus, Pencil, Plus, Search, Sparkles, Trash2, X } from 'lucide-vue-next'
+import PortadaLibro from '../../components/PortadaLibro.vue'
 import api, { extraerMensajeError } from '../../services/api'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
 import { formatearBs } from '../../utils/format'
@@ -20,6 +21,12 @@ const libroEditandoId = ref(null)
 const libroAEliminar = ref(null)
 const guardando = ref(false)
 const errorModal = ref('')
+const inputPortadaRef = ref(null)
+const archivoPortada = ref(null)
+const previewArchivoUrl = ref('')
+const eliminarPortada = ref(false)
+const buscandoPortada = ref(false)
+const mensajeBusquedaPortada = ref('')
 
 const categoriasBase = [
   'Programación',
@@ -35,9 +42,16 @@ const form = reactive({
   autor: '',
   categoria: 'Programación',
   descripcion: '',
+  portada_url: '',
   precio_venta: '0.00',
   stock_venta: 0,
   stock_sala: 0,
+})
+
+const previewPortadaActiva = computed(() => {
+  if (previewArchivoUrl.value) return previewArchivoUrl.value
+  if (eliminarPortada.value) return null
+  return form.portada_url.trim() || null
 })
 
 const categoriasDisponibles = computed(() => {
@@ -74,15 +88,30 @@ async function cargarLibros() {
   }
 }
 
+function limpiarEstadoPortada() {
+  if (previewArchivoUrl.value) {
+    URL.revokeObjectURL(previewArchivoUrl.value)
+  }
+  previewArchivoUrl.value = ''
+  archivoPortada.value = null
+  eliminarPortada.value = false
+  mensajeBusquedaPortada.value = ''
+  if (inputPortadaRef.value) {
+    inputPortadaRef.value.value = ''
+  }
+}
+
 function abrirModalCrear() {
   modoEdicion.value = false
   libroEditandoId.value = null
   errorModal.value = ''
+  limpiarEstadoPortada()
   form.isbn = ''
   form.titulo = ''
   form.autor = ''
   form.categoria = 'Programación'
   form.descripcion = ''
+  form.portada_url = ''
   form.precio_venta = '0.00'
   form.stock_venta = 0
   form.stock_sala = 0
@@ -93,11 +122,13 @@ function abrirModalEditar(libro) {
   modoEdicion.value = true
   libroEditandoId.value = libro.id
   errorModal.value = ''
+  limpiarEstadoPortada()
   form.isbn = libro.isbn
   form.titulo = libro.titulo
   form.autor = libro.autor
   form.categoria = libro.categoria
   form.descripcion = libro.descripcion || ''
+  form.portada_url = libro.portada_url || ''
   form.precio_venta = String(libro.precio_venta)
   form.stock_venta = Number(libro.stock_venta)
   form.stock_sala = Number(libro.stock_sala)
@@ -105,7 +136,60 @@ function abrirModalEditar(libro) {
 }
 
 function cerrarModalForm() {
-  cerrarDialogo(dialogFormRef.value)
+  cerrarDialogo(dialogFormRef.value, limpiarEstadoPortada)
+}
+
+function seleccionarArchivoPortada(event) {
+  const archivo = event.target?.files?.[0]
+  if (!archivo) return
+
+  if (archivo.size > 2 * 1024 * 1024) {
+    errorModal.value = 'La imagen de portada no debe superar 2 MB.'
+    if (inputPortadaRef.value) inputPortadaRef.value.value = ''
+    return
+  }
+
+  errorModal.value = ''
+  mensajeBusquedaPortada.value = ''
+  if (previewArchivoUrl.value) {
+    URL.revokeObjectURL(previewArchivoUrl.value)
+  }
+  archivoPortada.value = archivo
+  previewArchivoUrl.value = URL.createObjectURL(archivo)
+  eliminarPortada.value = false
+}
+
+function quitarPortadaModal() {
+  limpiarEstadoPortada()
+  form.portada_url = ''
+  eliminarPortada.value = true
+}
+
+async function buscarPortadaPorIsbn() {
+  const isbn = form.isbn.trim()
+  if (!isbn) {
+    mensajeBusquedaPortada.value = 'Ingresa primero el ISBN del libro.'
+    return
+  }
+
+  buscandoPortada.value = true
+  mensajeBusquedaPortada.value = ''
+  errorModal.value = ''
+
+  try {
+    const { data } = await api.get('/libros/buscar-portada', { params: { isbn } })
+    if (data?.encontrada && data?.portada_url) {
+      limpiarEstadoPortada()
+      form.portada_url = data.portada_url
+      mensajeBusquedaPortada.value = `Portada encontrada (${data.fuente || 'catálogo externo'}). Al guardar se descargará en tu equipo.`
+    } else {
+      mensajeBusquedaPortada.value = 'No se encontró portada automática para ese ISBN. Puedes subir una imagen desde tu PC.'
+    }
+  } catch (err) {
+    mensajeBusquedaPortada.value = extraerMensajeError(err, 'No se pudo consultar la portada en línea.')
+  } finally {
+    buscandoPortada.value = false
+  }
 }
 
 async function guardarLibro() {
@@ -113,26 +197,40 @@ async function guardarLibro() {
   mensajeExito.value = ''
   guardando.value = true
 
-  const payload = {
-    isbn: form.isbn.trim(),
-    titulo: form.titulo.trim(),
-    autor: form.autor.trim(),
-    categoria: form.categoria.trim(),
-    descripcion: form.descripcion.trim() || null,
-    precio_venta: Number(form.precio_venta),
-    stock_venta: Number(form.stock_venta),
-    stock_sala: Number(form.stock_sala),
+  const tituloLimpio = form.titulo.trim()
+  const formData = new FormData()
+  formData.append('isbn', form.isbn.trim())
+  formData.append('titulo', tituloLimpio)
+  formData.append('autor', form.autor.trim())
+  formData.append('categoria', form.categoria.trim())
+  formData.append('descripcion', form.descripcion.trim())
+  formData.append('precio_venta', String(Number(form.precio_venta)))
+  formData.append('stock_venta', String(Number(form.stock_venta)))
+  formData.append('stock_sala', String(Number(form.stock_sala)))
+
+  if (archivoPortada.value) {
+    formData.append('portada', archivoPortada.value)
+  } else if (eliminarPortada.value) {
+    formData.append('eliminar_portada', '1')
+    formData.append('portada_url', '')
+  } else {
+    formData.append('portada_url', form.portada_url.trim())
   }
 
   try {
     if (modoEdicion.value && libroEditandoId.value) {
-      await api.put(`/libros/${libroEditandoId.value}`, payload)
-      mensajeExito.value = `Libro "${payload.titulo}" actualizado correctamente.`
+      formData.append('_method', 'PUT')
+      await api.post(`/libros/${libroEditandoId.value}`, formData, {
+        headers: { 'Content-Type': undefined },
+      })
+      mensajeExito.value = `Libro "${tituloLimpio}" actualizado correctamente.`
     } else {
-      await api.post('/libros', payload)
-      mensajeExito.value = `Libro "${payload.titulo}" creado correctamente.`
+      await api.post('/libros', formData, {
+        headers: { 'Content-Type': undefined },
+      })
+      mensajeExito.value = `Libro "${tituloLimpio}" creado correctamente.`
     }
-    await cerrarDialogo(dialogFormRef.value)
+    await cerrarDialogo(dialogFormRef.value, limpiarEstadoPortada)
     await cargarLibros()
   } catch (err) {
     errorModal.value = extraerMensajeError(err, 'No se pudo guardar el libro.')
@@ -174,30 +272,32 @@ async function confirmarEliminar() {
 onMounted(() => {
   cargarLibros()
 })
+
+onBeforeUnmount(() => {
+  limpiarEstadoPortada()
+})
 </script>
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-borde pb-4">
+    <header class="flex flex-wrap items-end justify-between gap-3 border-b border-borde pb-4">
       <div>
-        <h1 class="font-serif text-2xl font-semibold tracking-tight text-tinta sm:text-3xl">
+        <p class="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-mist">
+          Catálogo e inventario
+        </p>
+        <h1 class="mt-1 font-serif text-3xl font-semibold tracking-tight text-espresso">
           Administración de Libros
         </h1>
-        <p class="mt-1 text-sm text-secundario">
-          Gestión completa de catálogo, precios de venta, <code class="rounded bg-hover px-1.5 py-0.5 font-mono text-xs text-tinta">stock_venta</code> y
-          <code class="rounded bg-hover px-1.5 py-0.5 font-mono text-xs text-tinta">stock_sala</code>.
+        <p class="mt-1 text-sm text-mist">
+          Gestión completa de títulos, precios de venta y existencias para librería y sala de lectura.
         </p>
       </div>
 
-      <button
-        type="button"
-        class="btn-primario"
-        @click="abrirModalCrear"
-      >
-        <Plus class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+      <button type="button" class="btn-primario" @click="abrirModalCrear">
+        <Plus class="h-4 w-4 text-parchment" :stroke-width="1.75" aria-hidden="true" />
         <span>Nuevo libro</span>
       </button>
-    </div>
+    </header>
 
     <div v-if="errorGeneral" role="alert" class="alerta-error">
       <AlertCircle class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
@@ -209,15 +309,13 @@ onMounted(() => {
       <span>{{ mensajeExito }}</span>
     </div>
 
-    <section role="search" aria-label="Buscar en inventario" class="card-editorial p-4">
+    <section role="search" aria-label="Buscar en inventario" class="panel-editorial p-4">
       <div class="grid gap-3 sm:grid-cols-3">
         <div class="sm:col-span-2">
-          <label for="admin-libros-q" class="label-editorial">
-            Buscar en inventario
-          </label>
+          <label for="admin-libros-q" class="label-editorial">Buscar en inventario</label>
           <div class="relative">
             <Search
-              class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-secundario"
+              class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mist"
               :stroke-width="1.75"
               aria-hidden="true"
             />
@@ -231,14 +329,8 @@ onMounted(() => {
           </div>
         </div>
         <div>
-          <label for="admin-libros-cat" class="label-editorial">
-            Categoría
-          </label>
-          <select
-            id="admin-libros-cat"
-            v-model="categoriaFiltro"
-            class="input-editorial px-3"
-          >
+          <label for="admin-libros-cat" class="label-editorial">Categoría</label>
+          <select id="admin-libros-cat" v-model="categoriaFiltro" class="input-editorial">
             <option value="">Todas</option>
             <option v-for="cat in categoriasDisponibles" :key="cat" :value="cat">
               {{ cat }}
@@ -248,12 +340,12 @@ onMounted(() => {
       </div>
     </section>
 
-    <section class="card-editorial overflow-hidden">
+    <section class="panel-editorial overflow-hidden">
       <div class="flex items-center justify-between border-b border-borde px-5 py-3.5">
-        <h2 id="tabla-admin-libros-titulo" class="font-serif text-lg font-semibold text-tinta">
+        <h2 id="tabla-admin-libros-titulo" class="font-serif text-xl font-semibold text-espresso">
           Inventario registrado
         </h2>
-        <span class="text-xs font-medium text-secundario tabular-nums">{{ librosFiltrados.length }} títulos</span>
+        <span class="font-mono text-xs text-mist">{{ librosFiltrados.length }} títulos</span>
       </div>
 
       <div tabindex="0" role="region" aria-labelledby="tabla-admin-libros-titulo" class="tabla-wrapper">
@@ -264,42 +356,56 @@ onMounted(() => {
               <th scope="col">Título y Autor</th>
               <th scope="col">Categoría</th>
               <th scope="col" class="text-right">Precio</th>
-              <th scope="col" class="text-center">Stock Venta</th>
-              <th scope="col" class="text-center">Stock Sala</th>
+              <th scope="col" class="text-center">Venta</th>
+              <th scope="col" class="text-center">Sala</th>
               <th scope="col" class="text-right">Acciones</th>
             </tr>
           </thead>
           <tbody class="bg-superficie">
             <tr v-if="cargando">
-              <td colspan="7" class="py-8 text-center text-secundario">Cargando libros...</td>
+              <td colspan="7" class="py-8 text-center font-mono text-xs text-mist">Cargando libros...</td>
             </tr>
             <tr v-else-if="librosFiltrados.length === 0">
-              <td colspan="7" class="py-8 text-center text-secundario">No hay libros para mostrar.</td>
+              <td colspan="7" class="py-8 text-center text-sm text-mist">No hay libros para mostrar.</td>
             </tr>
             <tr v-for="libro in librosFiltrados" :key="libro.id">
-              <td class="whitespace-nowrap font-mono text-xs text-secundario tabular-nums">{{ libro.isbn }}</td>
+              <td class="whitespace-nowrap font-mono text-xs text-mist">{{ libro.isbn }}</td>
               <td>
-                <p class="font-semibold text-tinta">{{ libro.titulo }}</p>
-                <p class="text-xs text-secundario">{{ libro.autor }}</p>
+                <div class="flex items-center gap-3">
+                  <PortadaLibro
+                    :titulo="libro.titulo"
+                    :autor="libro.autor"
+                    :categoria="libro.categoria"
+                    :portada-url="libro.portada_url"
+                    tamano="xs"
+                    aria-hidden="true"
+                  />
+                  <div class="min-w-0">
+                    <p class="font-semibold text-espresso">{{ libro.titulo }}</p>
+                    <p class="text-xs text-mist">{{ libro.autor }}</p>
+                  </div>
+                </div>
               </td>
-              <td class="whitespace-nowrap text-xs text-secundario">{{ libro.categoria }}</td>
-              <td class="whitespace-nowrap text-right font-bold text-tinta tabular-nums">
+              <td class="whitespace-nowrap text-xs text-mist">{{ libro.categoria }}</td>
+              <td class="whitespace-nowrap text-right font-mono text-xs font-semibold text-espresso">
                 {{ formatearBs(libro.precio_venta) }}
               </td>
               <td class="whitespace-nowrap text-center">
                 <span
-                  class="rounded-md border px-2 py-0.5 text-xs font-semibold tabular-nums"
+                  class="rounded-[2px] border px-2 py-0.5 font-mono text-xs font-semibold"
                   :class="
-                    libro.stock_venta <= 5
-                      ? 'border-lectura-borde bg-lectura-fondo text-lectura'
-                      : 'border-exito-borde bg-exito-fondo text-exito'
+                    libro.stock_venta <= 0
+                      ? 'border-alerta-borde bg-alerta-fondo text-alerta'
+                      : libro.stock_venta <= 5
+                        ? 'border-advertencia-borde bg-advertencia-fondo text-advertencia'
+                        : 'border-exito-borde bg-exito-fondo text-exito'
                   "
                 >
                   {{ libro.stock_venta }}
                 </span>
               </td>
               <td class="whitespace-nowrap text-center">
-                <span class="rounded-md border border-borde bg-papel px-2 py-0.5 text-xs font-semibold text-tinta tabular-nums">
+                <span class="rounded-[2px] border border-borde bg-papel px-2 py-0.5 font-mono text-xs font-semibold text-espresso">
                   {{ libro.stock_sala }}
                 </span>
               </td>
@@ -310,7 +416,7 @@ onMounted(() => {
                     class="btn-secundario px-2.5 py-1 text-xs"
                     @click="abrirModalEditar(libro)"
                   >
-                    <Pencil class="h-3.5 w-3.5 text-secundario" :stroke-width="1.75" aria-hidden="true" />
+                    <Pencil class="h-3.5 w-3.5 text-mist" :stroke-width="1.75" aria-hidden="true" />
                     <span>Editar</span>
                   </button>
                   <button
@@ -335,17 +441,17 @@ onMounted(() => {
       closedby="any"
       aria-labelledby="dialog-libro-titulo"
       class="dialog-editorial"
-      style="--dialog-max-w: 36rem"
-      @cancel="manejarCancelDialogo($event, dialogFormRef)"
-      @click="manejarClickBackdrop($event, dialogFormRef)"
+      style="--dialog-max-w: 42rem"
+      @cancel="manejarCancelDialogo($event, dialogFormRef, limpiarEstadoPortada)"
+      @click="manejarClickBackdrop($event, dialogFormRef, limpiarEstadoPortada)"
     >
       <div class="flex items-center justify-between border-b border-borde pb-3">
-        <h2 id="dialog-libro-titulo" class="font-serif text-xl font-semibold text-tinta">
+        <h1 id="dialog-libro-titulo" class="font-serif text-2xl font-semibold text-espresso">
           {{ modoEdicion ? 'Editar libro' : 'Registrar nuevo libro' }}
-        </h2>
+        </h1>
         <button
           type="button"
-          class="rounded-md p-1.5 text-secundario transition hover:bg-hover hover:text-tinta"
+          class="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-borde-fuerte text-espresso hover:bg-papel-alt"
           aria-label="Cerrar"
           @click="cerrarModalForm"
         >
@@ -360,7 +466,7 @@ onMounted(() => {
       <form class="mt-4 space-y-3.5" @submit.prevent="guardarLibro">
         <div class="grid gap-3 sm:grid-cols-2">
           <div>
-            <label for="libro-isbn" class="mb-1 block text-xs font-semibold text-tinta">ISBN</label>
+            <label for="libro-isbn" class="label-editorial">ISBN</label>
             <input
               id="libro-isbn"
               v-model="form.isbn"
@@ -368,11 +474,11 @@ onMounted(() => {
               maxlength="30"
               required
               autofocus
-              class="input-editorial px-3 font-mono"
+              class="input-editorial font-mono"
             />
           </div>
           <div>
-            <label for="libro-categoria" class="mb-1 block text-xs font-semibold text-tinta">Categoría</label>
+            <label for="libro-categoria" class="label-editorial">Categoría</label>
             <input
               id="libro-categoria"
               v-model="form.categoria"
@@ -380,7 +486,7 @@ onMounted(() => {
               type="text"
               maxlength="100"
               required
-              class="input-editorial px-3"
+              class="input-editorial"
             />
             <datalist id="categorias-libro-list">
               <option v-for="cat in categoriasDisponibles" :key="cat" :value="cat" />
@@ -389,42 +495,99 @@ onMounted(() => {
         </div>
 
         <div>
-          <label for="libro-titulo" class="mb-1 block text-xs font-semibold text-tinta">Título</label>
-          <input
-            id="libro-titulo"
-            v-model="form.titulo"
-            type="text"
-            maxlength="200"
-            required
-            class="input-editorial px-3"
-          />
+          <label for="libro-titulo" class="label-editorial">Título</label>
+          <input id="libro-titulo" v-model="form.titulo" type="text" maxlength="200" required class="input-editorial" />
         </div>
 
         <div>
-          <label for="libro-autor" class="mb-1 block text-xs font-semibold text-tinta">Autor</label>
-          <input
-            id="libro-autor"
-            v-model="form.autor"
-            type="text"
-            maxlength="150"
-            required
-            class="input-editorial px-3"
-          />
+          <label for="libro-autor" class="label-editorial">Autor</label>
+          <input id="libro-autor" v-model="form.autor" type="text" maxlength="150" required class="input-editorial" />
         </div>
 
         <div>
-          <label for="libro-desc" class="mb-1 block text-xs font-semibold text-tinta">Descripción</label>
-          <textarea
-            id="libro-desc"
-            v-model="form.descripcion"
-            rows="3"
-            class="input-editorial px-3"
-          ></textarea>
+          <label for="libro-desc" class="label-editorial">Sinopsis</label>
+          <textarea id="libro-desc" v-model="form.descripcion" rows="3" class="input-editorial"></textarea>
+        </div>
+
+        <div class="rounded-[4px] border border-borde bg-papel p-3.5">
+          <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
+            <PortadaLibro
+              :titulo="form.titulo || 'Vista previa'"
+              :autor="form.autor || 'Autor'"
+              :categoria="form.categoria"
+              :portada-url="previewPortadaActiva"
+              tamano="md"
+              aria-hidden="true"
+            />
+            <div class="min-w-0 flex-1 space-y-2.5">
+              <div>
+                <p class="label-editorial">Portada del libro (opcional)</p>
+                <p class="text-xs text-mist">
+                  Sube una imagen desde tu PC (JPG, PNG o WebP, máx. 2 MB) o búscala por ISBN. Si se deja vacía, se usará la portada editorial automática.
+                </p>
+              </div>
+
+              <div class="flex flex-wrap gap-2">
+                <label class="btn-secundario cursor-pointer px-3 py-1.5 text-xs">
+                  <ImagePlus class="h-3.5 w-3.5 text-mist" :stroke-width="1.75" aria-hidden="true" />
+                  <span>{{ archivoPortada ? 'Cambiar imagen' : 'Subir desde PC' }}</span>
+                  <input
+                    ref="inputPortadaRef"
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                    class="sr-only"
+                    @change="seleccionarArchivoPortada"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  class="btn-secundario px-3 py-1.5 text-xs"
+                  :disabled="buscandoPortada"
+                  @click="buscarPortadaPorIsbn"
+                >
+                  <Sparkles class="h-3.5 w-3.5 text-leather" :stroke-width="1.75" aria-hidden="true" />
+                  <span>{{ buscandoPortada ? 'Buscando...' : 'Buscar por ISBN' }}</span>
+                </button>
+
+                <button
+                  v-if="previewPortadaActiva"
+                  type="button"
+                  class="btn-peligro-suave px-3 py-1.5 text-xs"
+                  @click="quitarPortadaModal"
+                >
+                  <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+                  <span>Quitar portada</span>
+                </button>
+              </div>
+
+              <p v-if="archivoPortada" class="font-mono text-[0.6875rem] text-exito">
+                Archivo seleccionado: {{ archivoPortada.name }}
+              </p>
+
+              <p v-if="mensajeBusquedaPortada" class="text-xs text-mist">
+                {{ mensajeBusquedaPortada }}
+              </p>
+
+              <div>
+                <label for="libro-portada-url" class="label-editorial">Ruta o URL de imagen</label>
+                <input
+                  id="libro-portada-url"
+                  v-model="form.portada_url"
+                  type="text"
+                  maxlength="500"
+                  placeholder="/portadas/... o https://..."
+                  class="input-editorial font-mono text-xs"
+                  @input="eliminarPortada = false"
+                />
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="grid gap-3 sm:grid-cols-3">
           <div>
-            <label for="libro-precio" class="mb-1 block text-xs font-semibold text-tinta">Precio venta (Bs)</label>
+            <label for="libro-precio" class="label-editorial">Precio venta (Bs)</label>
             <input
               id="libro-precio"
               v-model="form.precio_venta"
@@ -432,46 +595,38 @@ onMounted(() => {
               step="0.01"
               min="0"
               required
-              class="input-editorial px-3 tabular-nums"
+              class="input-editorial font-mono"
             />
           </div>
           <div>
-            <label for="libro-stock-venta" class="mb-1 block text-xs font-semibold text-tinta">Stock venta</label>
+            <label for="libro-stock-venta" class="label-editorial">Existencia venta</label>
             <input
               id="libro-stock-venta"
               v-model="form.stock_venta"
               type="number"
               min="0"
               required
-              class="input-editorial px-3 tabular-nums"
+              class="input-editorial font-mono"
             />
           </div>
           <div>
-            <label for="libro-stock-sala" class="mb-1 block text-xs font-semibold text-tinta">Stock sala</label>
+            <label for="libro-stock-sala" class="label-editorial">Existencia sala</label>
             <input
               id="libro-stock-sala"
               v-model="form.stock_sala"
               type="number"
               min="0"
               required
-              class="input-editorial px-3 tabular-nums"
+              class="input-editorial font-mono"
             />
           </div>
         </div>
 
         <div class="flex justify-end gap-2 border-t border-borde pt-4">
-          <button
-            type="button"
-            class="btn-secundario"
-            @click="cerrarModalForm"
-          >
+          <button type="button" class="btn-secundario" @click="cerrarModalForm">
             Cancelar
           </button>
-          <button
-            type="submit"
-            :disabled="guardando"
-            class="btn-primario"
-          >
+          <button type="submit" :disabled="guardando" class="btn-primario">
             {{ guardando ? 'Guardando...' : modoEdicion ? 'Guardar cambios' : 'Crear libro' }}
           </button>
         </div>
@@ -488,27 +643,18 @@ onMounted(() => {
       @cancel="manejarCancelDialogo($event, dialogEliminarRef, limpiarLibroAEliminar)"
       @click="manejarClickBackdrop($event, dialogEliminarRef, limpiarLibroAEliminar)"
     >
-      <h2 id="dialog-eliminar-libro-titulo" class="font-serif text-xl font-semibold text-tinta">
+      <h1 id="dialog-eliminar-libro-titulo" class="font-serif text-2xl font-semibold text-espresso">
         ¿Eliminar libro?
-      </h2>
-      <p class="mt-2 text-sm text-secundario">
-        Se eliminará <strong class="font-semibold text-tinta">{{ libroAEliminar?.titulo }}</strong>.
-        Si posee ventas o predicciones asociadas, el servidor bloqueará la eliminación.
+      </h1>
+      <p class="mt-2 text-sm text-mist">
+        Se eliminará <strong class="font-semibold text-espresso">{{ libroAEliminar?.titulo }}</strong>.
+        Si posee ventas o registros asociados, el sistema impedirá su eliminación.
       </p>
-      <div class="mt-5 flex justify-end gap-2">
-        <button
-          type="button"
-          autofocus
-          class="btn-secundario"
-          @click="cerrarModalEliminar"
-        >
+      <div class="mt-6 flex justify-end gap-2 border-t border-borde pt-4">
+        <button type="button" autofocus class="btn-secundario" @click="cerrarModalEliminar">
           Cancelar
         </button>
-        <button
-          type="button"
-          class="btn-peligro"
-          @click="confirmarEliminar"
-        >
+        <button type="button" class="btn-peligro" @click="confirmarEliminar">
           Eliminar
         </button>
       </div>

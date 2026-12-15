@@ -154,6 +154,57 @@ class IAIntegrationTest extends TestCase
         });
     }
 
+    public function test_chat_publico_reenvia_contexto_opcional_y_devuelve_sugerencias(): void
+    {
+        Http::fake([
+            'http://127.0.0.1:8001/chat' => Http::response([
+                'respuesta' => 'De los títulos anteriores, el más económico es "Desarrollo Web Moderno" a 155.00 Bs.',
+                'libros_recomendados' => [
+                    [
+                        'id' => 3,
+                        'titulo' => 'Desarrollo Web Moderno',
+                        'autor' => 'Carlos Morales',
+                        'precio_venta' => '155.00',
+                        'stock_venta' => 18,
+                        'stock_sala' => 5,
+                    ],
+                ],
+                'sugerencias' => ['Solo disponibles en sala', 'Háblame del primero'],
+                'contexto' => [
+                    'ultimos_libro_ids' => [3],
+                    'ultima_categoria' => 'Programación',
+                    'ultima_intencion' => 'seguimiento',
+                    'ultima_modalidad' => null,
+                ],
+            ], 200),
+        ]);
+
+        $contexto = [
+            'ultimos_libro_ids' => [1, 2, 3],
+            'ultima_categoria' => 'Programación',
+            'ultima_intencion' => 'busqueda_catalogo',
+            'ultima_modalidad' => null,
+        ];
+
+        $this->postJson('/api/ia/chat', [
+            'mensaje' => '¿Cuál es el más barato?',
+            'contexto' => $contexto,
+        ])->assertOk()
+            ->assertJsonPath('libros_recomendados.0.id', 3)
+            ->assertJsonPath('sugerencias.0', 'Solo disponibles en sala')
+            ->assertJsonPath('contexto.ultimos_libro_ids.0', 3);
+
+        Http::assertSent(function (HttpClientRequest $request): bool {
+            $data = $request->data();
+
+            return $request->url() === 'http://127.0.0.1:8001/chat'
+                && ($data['mensaje'] ?? null) === '¿Cuál es el más barato?'
+                && ($data['contexto']['ultimos_libro_ids'] ?? null) === [1, 2, 3]
+                && ($data['contexto']['ultima_categoria'] ?? null) === 'Programación'
+                && ($data['contexto']['ultima_intencion'] ?? null) === 'busqueda_catalogo';
+        });
+    }
+
     public function test_chat_devuelve_502_si_fastapi_no_responde(): void
     {
         Http::fake(function (): never {

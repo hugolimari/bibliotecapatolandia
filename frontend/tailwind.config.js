@@ -7,46 +7,73 @@ export default {
   theme: {
     extend: {
       fontFamily: {
+        serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
         sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        serif: ['"Newsreader"', 'Georgia', 'serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       colors: {
-        papel: 'rgb(var(--color-papel-rgb) / <alpha-value>)',
+        midnight: {
+          DEFAULT: 'rgb(var(--color-midnight-rgb) / <alpha-value>)',
+          elevated: 'rgb(var(--color-midnight-elevated-rgb) / <alpha-value>)',
+        },
+        espresso: 'rgb(var(--color-espresso-rgb) / <alpha-value>)',
+        parchment: 'rgb(var(--color-parchment-rgb) / <alpha-value>)',
+        leather: {
+          DEFAULT: 'rgb(var(--color-leather-rgb) / <alpha-value>)',
+          hover: 'rgb(var(--color-leather-hover-rgb) / <alpha-value>)',
+        },
+        mist: 'rgb(var(--color-mist-rgb) / <alpha-value>)',
+
+        /* Superficies y alias semánticos */
+        papel: {
+          DEFAULT: 'rgb(var(--color-papel-rgb) / <alpha-value>)',
+          alt: 'rgb(var(--color-papel-alt-rgb) / <alpha-value>)',
+        },
         superficie: 'rgb(var(--color-superficie-rgb) / <alpha-value>)',
-        borde: 'rgb(var(--color-borde-rgb) / <alpha-value>)',
-        'borde-fuerte': 'rgb(var(--color-borde-fuerte-rgb) / <alpha-value>)',
-        hover: 'rgb(var(--color-hover-rgb) / <alpha-value>)',
-        tinta: 'rgb(var(--color-tinta-rgb) / <alpha-value>)',
-        secundario: 'rgb(var(--color-secundario-rgb) / <alpha-value>)',
+        hover: 'rgb(var(--color-papel-alt-rgb) / <alpha-value>)',
+        tinta: 'rgb(var(--color-espresso-rgb) / <alpha-value>)',
+        secundario: 'rgb(var(--color-mist-rgb) / <alpha-value>)',
+        borde: {
+          DEFAULT: 'rgba(42, 27, 21, 0.14)',
+          fuerte: 'rgba(42, 27, 21, 0.28)',
+          oscuro: 'rgba(205, 181, 142, 0.22)',
+        },
+
+        /* Alias de marca (compatibilidad con módulos existentes) */
         biblioteca: {
-          DEFAULT: 'rgb(var(--color-biblioteca-rgb) / <alpha-value>)',
-          hover: 'rgb(var(--color-biblioteca-hover-rgb) / <alpha-value>)',
-          suave: 'rgb(var(--color-biblioteca-suave-rgb) / <alpha-value>)',
-          'suave-hover': 'rgb(var(--color-biblioteca-suave-hover-rgb) / <alpha-value>)',
-          borde: 'rgb(var(--color-biblioteca-borde-rgb) / <alpha-value>)',
+          DEFAULT: 'rgb(var(--color-midnight-rgb) / <alpha-value>)',
+          hover: 'rgb(var(--color-midnight-elevated-rgb) / <alpha-value>)',
+          suave: 'rgb(var(--color-papel-alt-rgb) / <alpha-value>)',
+          borde: 'rgba(17, 27, 47, 0.22)',
         },
         lectura: {
-          DEFAULT: 'rgb(var(--color-lectura-rgb) / <alpha-value>)',
-          hover: 'rgb(var(--color-lectura-hover-rgb) / <alpha-value>)',
-          fondo: 'rgb(var(--color-lectura-fondo-rgb) / <alpha-value>)',
-          borde: 'rgb(var(--color-lectura-borde-rgb) / <alpha-value>)',
+          DEFAULT: 'rgb(var(--color-leather-rgb) / <alpha-value>)',
+          hover: 'rgb(var(--color-leather-hover-rgb) / <alpha-value>)',
+          fondo: 'rgb(var(--color-advertencia-fondo-rgb) / <alpha-value>)',
+          borde: 'rgb(var(--color-advertencia-borde-rgb) / <alpha-value>)',
         },
+
+        /* Estados semánticos sobrios */
         exito: {
           DEFAULT: 'rgb(var(--color-exito-rgb) / <alpha-value>)',
           fondo: 'rgb(var(--color-exito-fondo-rgb) / <alpha-value>)',
           borde: 'rgb(var(--color-exito-borde-rgb) / <alpha-value>)',
         },
+        advertencia: {
+          DEFAULT: 'rgb(var(--color-advertencia-rgb) / <alpha-value>)',
+          fondo: 'rgb(var(--color-advertencia-fondo-rgb) / <alpha-value>)',
+          borde: 'rgb(var(--color-advertencia-borde-rgb) / <alpha-value>)',
+        },
         alerta: {
-          DEFAULT: 'rgb(var(--color-alerta-rgb) / <alpha-value>)',
-          hover: 'rgb(var(--color-alerta-hover-rgb) / <alpha-value>)',
-          fondo: 'rgb(var(--color-alerta-fondo-rgb) / <alpha-value>)',
-          'fondo-hover': 'rgb(var(--color-alerta-fondo-hover-rgb) / <alpha-value>)',
-          borde: 'rgb(var(--color-alerta-borde-rgb) / <alpha-value>)',
+          DEFAULT: 'rgb(var(--color-peligro-rgb) / <alpha-value>)',
+          hover: 'rgb(var(--color-peligro-hover-rgb) / <alpha-value>)',
+          fondo: 'rgb(var(--color-peligro-fondo-rgb) / <alpha-value>)',
+          borde: 'rgb(var(--color-peligro-borde-rgb) / <alpha-value>)',
         },
       },
-      boxShadow: {
-        editorial: 'var(--shadow-editorial)',
-        elevada: 'var(--shadow-elevada)',
+      borderRadius: {
+        editorial: '2px',
+        control: '4px',
       },
     },
   },

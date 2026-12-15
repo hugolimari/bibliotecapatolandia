@@ -9,6 +9,9 @@ use App\Models\User;
 use App\Models\Venta;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -238,5 +241,97 @@ class CatalogoLibroTest extends TestCase
             ->assertUnprocessable();
 
         $this->assertDatabaseHas('libros', ['id' => $libro->id]);
+    }
+
+    public function test_gerente_puede_subir_reemplazar_y_eliminar_portada_de_libro(): void
+    {
+        Storage::fake('public');
+        $gerente = User::factory()->gerente()->create();
+        Sanctum::actingAs($gerente);
+
+        // JPEG mínimo válido 1x1 (no requiere extensión GD en el entorno de pruebas)
+        $jpegMinimo = base64_decode(
+            '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////'
+            .'wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA='
+        );
+        // PNG mínimo válido 1x1
+        $pngMinimo = base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+        );
+
+        $imagenInicial = UploadedFile::fake()->createWithContent('portada1.jpg', $jpegMinimo);
+
+        $creado = $this->post('/api/libros', [
+            'isbn' => '978-0132350884',
+            'titulo' => 'Código Limpio',
+            'autor' => 'Robert C. Martin',
+            'categoria' => 'Programación',
+            'precio_venta' => '185.00',
+            'stock_venta' => 5,
+            'stock_sala' => 2,
+            'portada' => $imagenInicial,
+        ], ['Accept' => 'application/json']);
+
+        $creado->assertCreated();
+        $rutaInicial = $creado->json('portada_url');
+        $this->assertNotNull($rutaInicial);
+        $this->assertStringStartsWith('/storage/portadas/', $rutaInicial);
+        Storage::disk('public')->assertExists(str_replace('/storage/', '', $rutaInicial));
+
+        $libroId = $creado->json('id');
+
+        // Reemplazo con nueva imagen vía _method=PUT
+        $imagenNueva = UploadedFile::fake()->createWithContent('portada2.png', $pngMinimo);
+        $actualizado = $this->post("/api/libros/{$libroId}", [
+            '_method' => 'PUT',
+            'portada' => $imagenNueva,
+        ], ['Accept' => 'application/json']);
+
+        $actualizado->assertOk();
+        $rutaNueva = $actualizado->json('portada_url');
+        $this->assertNotSame($rutaInicial, $rutaNueva);
+        Storage::disk('public')->assertMissing(str_replace('/storage/', '', $rutaInicial));
+        Storage::disk('public')->assertExists(str_replace('/storage/', '', $rutaNueva));
+
+        // Quitar portada deja portada_url en null y borra el archivo
+        $sinPortada = $this->putJson("/api/libros/{$libroId}", [
+            'eliminar_portada' => true,
+        ]);
+
+        $sinPortada->assertOk()
+            ->assertJsonPath('portada_url', null);
+        Storage::disk('public')->assertMissing(str_replace('/storage/', '', $rutaNueva));
+    }
+
+    public function test_gerente_puede_buscar_portada_externa_y_descargar_url_al_guardar(): void
+    {
+        Storage::fake('public');
+        Http::fake([
+            'covers.openlibrary.org/*' => Http::response(str_repeat('a', 2048), 200, [
+                'Content-Type' => 'image/jpeg',
+            ]),
+        ]);
+
+        $gerente = User::factory()->gerente()->create();
+        Sanctum::actingAs($gerente);
+
+        $busqueda = $this->getJson('/api/libros/buscar-portada?isbn=978-0132350884');
+        $busqueda->assertOk()
+            ->assertJsonPath('encontrada', true)
+            ->assertJsonPath('fuente', 'Open Library');
+
+        $creado = $this->postJson('/api/libros', [
+            'isbn' => '978-0132350884',
+            'titulo' => 'Código Limpio',
+            'autor' => 'Robert C. Martin',
+            'categoria' => 'Programación',
+            'precio_venta' => 185,
+            'portada_url' => $busqueda->json('portada_url'),
+        ]);
+
+        $creado->assertCreated();
+        $rutaGuardada = $creado->json('portada_url');
+        $this->assertStringStartsWith('/storage/portadas/', $rutaGuardada);
+        Storage::disk('public')->assertExists(str_replace('/storage/', '', $rutaGuardada));
     }
 }

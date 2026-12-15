@@ -28,7 +28,10 @@ class LibroController extends Controller
 
     public function store(StoreLibroRequest $request): JsonResponse
     {
-        $libro = $this->libroService->crear($request->validated());
+        $libro = $this->libroService->crear(
+            $request->validated(),
+            $request->file('portada')
+        );
 
         return response()->json($libro, Response::HTTP_CREATED);
     }
@@ -40,7 +43,11 @@ class LibroController extends Controller
 
     public function update(UpdateLibroRequest $request, Libro $libro): JsonResponse
     {
-        $actualizado = $this->libroService->actualizar($libro, $request->validated());
+        $actualizado = $this->libroService->actualizar(
+            $libro,
+            $request->validated(),
+            $request->file('portada')
+        );
 
         return response()->json($actualizado);
     }
@@ -52,5 +59,16 @@ class LibroController extends Controller
         return response()->json([
             'message' => 'Libro eliminado correctamente.',
         ]);
+    }
+
+    public function buscarPortada(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'isbn' => ['required', 'string', 'max:30'],
+        ]);
+
+        return response()->json(
+            $this->libroService->buscarPortadaExterna($validated['isbn'])
+        );
     }
 }

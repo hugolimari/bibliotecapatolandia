@@ -30,9 +30,19 @@ class TarifasPayload(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+class ChatContextPayload(BaseModel):
+    ultimos_libro_ids: list[int] = Field(default_factory=list, max_length=12)
+    ultima_categoria: str | None = Field(default=None, max_length=120)
+    ultima_intencion: str | None = Field(default=None, max_length=60)
+    ultima_modalidad: str | None = Field(default=None, max_length=20)
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class ChatRequest(BaseModel):
     mensaje: str = Field(min_length=1, max_length=1000)
     tarifas: TarifasPayload | None = None
+    contexto: ChatContextPayload | None = None
 
 
 class LibroRecomendado(BaseModel):
@@ -47,6 +57,8 @@ class LibroRecomendado(BaseModel):
 class ChatResponse(BaseModel):
     respuesta: str
     libros_recomendados: list[LibroRecomendado]
+    sugerencias: list[str] = Field(default_factory=list)
+    contexto: ChatContextPayload | None = None
 
 
 app = FastAPI(
@@ -73,6 +85,7 @@ def predict(payload: PredictRequest | None = None) -> list[dict[str, Any]]:
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(payload: ChatRequest) -> dict[str, Any]:
-    """Responde consultas de catálogo y tarifas con SQL real y fallback determinístico."""
+    """Responde consultas de catálogo y tarifas con NLP local, SQL real y fallback determinístico."""
     tarifas_dict = payload.tarifas.model_dump() if payload.tarifas else None
-    return answer_chat(payload.mensaje.strip(), tarifas_dict)
+    contexto_dict = payload.contexto.model_dump() if payload.contexto else None
+    return answer_chat(payload.mensaje.strip(), tarifas_dict, contexto_dict)

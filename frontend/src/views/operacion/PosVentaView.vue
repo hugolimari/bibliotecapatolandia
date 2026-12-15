@@ -1,9 +1,12 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
   AlertTriangle,
   CheckCircle2,
+  Clock,
+  LayoutGrid,
+  List,
   Minus,
   Plus,
   Printer,
@@ -11,10 +14,13 @@ import {
   Search,
   ShoppingBag,
   Trash2,
+  User,
+  X,
 } from 'lucide-vue-next'
 import { useAuthStore } from '../../stores/authStore'
 import { useCajaStore } from '../../stores/cajaStore'
 import api, { extraerMensajeError } from '../../services/api'
+import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
 import {
   METODOS_PAGO,
   etiquetaMetodoPago,
@@ -29,16 +35,28 @@ const libros = ref([])
 const cargandoLibros = ref(false)
 const busqueda = ref('')
 const categoriaFiltro = ref('')
+const vistaCatalogo = ref('grid') // 'grid' | 'list'
+const inputBusquedaRef = ref(null)
 
 const carrito = ref([])
 const metodoPago = ref('efectivo')
+const montoRecibidoInput = ref('')
 const clienteIdInput = ref('')
+const mostrarClienteId = ref(false)
 const procesandoVenta = ref(false)
 const errorVenta = ref('')
+
 const comprobanteVenta = ref(null)
+const dialogComprobanteRef = ref(null)
 
 const ventasRecientes = ref([])
 const cargandoVentas = ref(false)
+const drawerHistorialRef = ref(null)
+
+const ticketMovilAbierto = ref(false)
+
+const toastVenta = ref(null)
+let toastTimer = null
 
 const categoriasDisponibles = computed(() => {
   const set = new Set()
@@ -62,14 +80,53 @@ const librosFiltrados = computed(() => {
   })
 })
 
+const totalUnidadesCarrito = computed(() => {
+  return carrito.value.reduce((acc, item) => acc + item.cantidad, 0)
+})
+
 const totalCarrito = computed(() => {
   return carrito.value.reduce((acc, item) => {
     return acc + Number(item.libro.precio_venta) * item.cantidad
   }, 0)
 })
 
+const montoRecibidoNumero = computed(() => {
+  if (montoRecibidoInput.value === '' || montoRecibidoInput.value === null) return null
+  const val = Number(montoRecibidoInput.value)
+  return Number.isFinite(val) ? val : null
+})
+
+const cambioCalculado = computed(() => {
+  if (metodoPago.value !== 'efectivo' || montoRecibidoNumero.value === null) return null
+  return montoRecibidoNumero.value - totalCarrito.value
+})
+
+const puedeConfirmarVenta = computed(() => {
+  return cajaStore.tieneCajaAbierta && carrito.value.length > 0 && !procesandoVenta.value
+})
+
+watch(metodoPago, (nuevo) => {
+  if (nuevo !== 'efectivo') {
+    montoRecibidoInput.value = ''
+  }
+})
+
 const cantidadEnCarrito = (libroId) => {
   return carrito.value.find((i) => i.libro.id === libroId)?.cantidad ?? 0
+}
+
+function claseStockVenta(stock) {
+  if (stock <= 0) return 'border-alerta-borde bg-alerta-fondo text-alerta'
+  if (stock <= 5) return 'border-advertencia-borde bg-advertencia-fondo text-advertencia'
+  return 'border-exito-borde bg-exito-fondo text-exito'
+}
+
+function puedeAgregarLibro(libro) {
+  return (
+    cajaStore.tieneCajaAbierta &&
+    libro.stock_venta > 0 &&
+    cantidadEnCarrito(libro.id) < libro.stock_venta
+  )
 }
 
 function agregarAlCarrito(libro) {
@@ -107,6 +164,16 @@ function quitarDelCarrito(libroId) {
 
 function vaciarCarrito() {
   carrito.value = []
+  montoRecibidoInput.value = ''
+  errorVenta.value = ''
+}
+
+function fijarDenominacion(valor) {
+  if (valor === 'exacto') {
+    montoRecibidoInput.value = totalCarrito.value.toFixed(2)
+    return
+  }
+  montoRecibidoInput.value = Number(valor).toFixed(2)
 }
 
 async function cargarLibros() {
@@ -125,7 +192,7 @@ async function cargarVentasRecientes() {
   cargandoVentas.value = true
   try {
     const { data } = await api.get('/ventas')
-    ventasRecientes.value = Array.isArray(data) ? data.slice(0, 15) : []
+    ventasRecientes.value = Array.isArray(data) ? data.slice(0, 20) : []
   } catch {
     ventasRecientes.value = []
   } finally {
@@ -133,11 +200,50 @@ async function cargarVentasRecientes() {
   }
 }
 
+function mostrarToast(venta, cambio) {
+  clearTimeout(toastTimer)
+  toastVenta.value = {
+    id: venta.id,
+    total: venta.total,
+    metodo: venta.metodo_pago,
+    cambio,
+  }
+  toastTimer = setTimeout(() => {
+    toastVenta.value = null
+  }, 6000)
+}
+
+function cerrarToast() {
+  clearTimeout(toastTimer)
+  toastVenta.value = null
+}
+
+function abrirComprobante() {
+  if (!comprobanteVenta.value) return
+  abrirDialogo(dialogComprobanteRef.value)
+}
+
+function cerrarComprobante() {
+  cerrarDialogo(dialogComprobanteRef.value)
+}
+
+function abrirHistorial() {
+  cargarVentasRecientes()
+  abrirDialogo(drawerHistorialRef.value)
+}
+
+function cerrarHistorial() {
+  cerrarDialogo(drawerHistorialRef.value)
+}
+
 async function confirmarVenta() {
-  if (!cajaStore.tieneCajaAbierta || carrito.value.length === 0) return
+  if (!puedeConfirmarVenta.value) return
 
   errorVenta.value = ''
   procesandoVenta.value = true
+  const cambioAlCobrar =
+    cambioCalculado.value !== null && cambioCalculado.value >= 0 ? cambioCalculado.value : null
+
   try {
     const payload = {
       metodo_pago: metodoPago.value,
@@ -151,7 +257,11 @@ async function confirmarVenta() {
     const { data } = await api.post('/ventas', payload)
     comprobanteVenta.value = data
     carrito.value = []
+    montoRecibidoInput.value = ''
     clienteIdInput.value = ''
+    ticketMovilAbierto.value = false
+
+    mostrarToast(data, cambioAlCobrar)
 
     await Promise.all([cargarLibros(), cargarVentasRecientes(), cajaStore.cargarCajaActual()])
   } catch (err) {
@@ -165,406 +275,872 @@ function imprimirComprobante() {
   window.print()
 }
 
+function manejarAtajosTeclado(event) {
+  const tag = event.target?.tagName?.toLowerCase()
+  const estaEnInput = tag === 'input' || tag === 'textarea' || tag === 'select'
+
+  if (event.key === '/' && !estaEnInput && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault()
+    inputBusquedaRef.value?.focus()
+    inputBusquedaRef.value?.select()
+    return
+  }
+
+  if (event.key === 'F9') {
+    event.preventDefault()
+    if (puedeConfirmarVenta.value) {
+      confirmarVenta()
+    }
+  }
+}
+
 onMounted(() => {
   if (!cajaStore.inicializada) {
     cajaStore.cargarCajaActual()
   }
   cargarLibros()
   cargarVentasRecientes()
+  window.addEventListener('keydown', manejarAtajosTeclado)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', manejarAtajosTeclado)
+  clearTimeout(toastTimer)
 })
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div class="no-print flex flex-wrap items-center justify-between gap-3 border-b border-borde pb-4">
-      <div>
-        <h1 class="font-serif text-2xl font-semibold tracking-tight text-tinta sm:text-3xl">
-          Punto de Venta (POS)
-        </h1>
-        <p class="mt-1 text-sm text-secundario">
-          Venta directa descontando exclusivamente <code class="rounded bg-hover px-1.5 py-0.5 font-mono text-xs text-tinta">stock_venta</code> con
-          protección transaccional.
-        </p>
-      </div>
-    </div>
-
-    <!-- Bloqueo claro si no hay caja abierta -->
+  <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-papel">
+    <!-- Toast discreto de confirmación (arriba a la derecha, nunca bloquea el botón Cobrar) -->
     <div
-      v-if="!cajaStore.tieneCajaAbierta"
-      role="alert"
-      class="no-print rounded-lg border border-lectura-borde bg-lectura-fondo p-5"
+      v-if="toastVenta"
+      role="status"
+      aria-live="polite"
+      class="no-print fixed right-4 top-14 z-40 flex max-w-sm items-start gap-3 rounded-[2px] border border-exito-borde bg-superficie px-4 py-3 text-xs text-espresso shadow-sm"
     >
-      <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div class="flex items-start gap-3">
-          <AlertTriangle class="mt-0.5 h-5 w-5 shrink-0 text-lectura" :stroke-width="1.75" aria-hidden="true" />
-          <div>
-            <h2 class="font-serif text-lg font-semibold text-tinta">Caja cerrada — Ventas bloqueadas</h2>
-            <p class="mt-0.5 text-sm text-secundario">
-              Debes abrir una caja antes de poder agregar ítems o cobrar ventas en el punto de venta.
-            </p>
-          </div>
-        </div>
-        <RouterLink to="/caja" class="btn-lectura shrink-0">
-          Abrir caja ahora
-        </RouterLink>
+      <CheckCircle2 class="mt-0.5 h-4 w-4 shrink-0 text-exito" :stroke-width="1.75" aria-hidden="true" />
+      <div class="min-w-0 flex-1">
+        <p class="font-semibold text-exito">
+          Venta <span class="font-mono">#{{ toastVenta.id }}</span> completada
+        </p>
+        <p class="mt-0.5 font-mono text-espresso">
+          {{ formatearBs(toastVenta.total) }} · {{ etiquetaMetodoPago(toastVenta.metodo) }}
+          <span v-if="toastVenta.cambio !== null" class="text-exito">
+            · Cambio {{ formatearBs(toastVenta.cambio) }}
+          </span>
+        </p>
+        <button
+          type="button"
+          class="mt-1.5 inline-flex items-center gap-1 font-medium text-midnight underline underline-offset-2 hover:text-leather"
+          @click="abrirComprobante"
+        >
+          <Printer class="h-3 w-3" :stroke-width="1.75" aria-hidden="true" />
+          <span>Ver / imprimir comprobante</span>
+        </button>
       </div>
+      <button
+        type="button"
+        class="rounded-[2px] p-0.5 text-mist hover:text-espresso"
+        aria-label="Cerrar notificación"
+        @click="cerrarToast"
+      >
+        <X class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+      </button>
     </div>
 
-    <!-- Comprobante tras vender -->
-    <section
-      v-if="comprobanteVenta"
-      aria-live="polite"
-      class="print-area rounded-lg border border-exito-borde bg-exito-fondo p-5"
-    >
-      <div class="flex flex-wrap items-start justify-between gap-3 border-b border-exito-borde pb-3">
-        <div>
-          <span class="inline-flex items-center gap-1 rounded-md bg-exito px-2.5 py-0.5 text-xs font-semibold text-white">
-            <CheckCircle2 class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
-            <span>Venta registrada</span>
-          </span>
-          <h2 class="mt-2 font-serif text-xl font-semibold text-tinta tabular-nums">
-            Comprobante Venta #{{ comprobanteVenta.id }}
-          </h2>
-          <p class="mt-0.5 text-xs text-secundario">
-            Fecha: {{ formatearFechaHora(comprobanteVenta.fecha) }} ·
-            Método: {{ etiquetaMetodoPago(comprobanteVenta.metodo_pago) }} ·
-            Cajero: {{ comprobanteVenta.cajero?.nombre || authStore.user?.nombre }}
-          </p>
-        </div>
-
-        <div class="no-print flex items-center gap-2">
-          <button
-            type="button"
-            class="btn-secundario px-3 py-1.5 text-xs font-semibold"
-            @click="imprimirComprobante"
-          >
-            <Printer class="h-3.5 w-3.5 text-secundario" :stroke-width="1.75" aria-hidden="true" />
-            <span>Imprimir</span>
-          </button>
-          <button
-            type="button"
-            class="btn-secundario px-3 py-1.5 text-xs font-semibold"
-            @click="comprobanteVenta = null"
-          >
-            Cerrar comprobante
-          </button>
-        </div>
-      </div>
-
-      <div class="mt-3 space-y-1.5 text-sm">
-        <div
-          v-for="det in comprobanteVenta.detalles"
-          :key="det.id"
-          class="flex items-center justify-between rounded-md border border-borde bg-superficie px-3 py-2 text-xs sm:text-sm"
-        >
-          <span>
-            <strong class="font-semibold text-tinta tabular-nums">{{ det.cantidad }}x</strong>
-            {{ det.libro?.titulo || `Libro #${det.libro_id}` }}
-            <span class="text-secundario tabular-nums">({{ formatearBs(det.precio_unitario) }} c/u)</span>
-          </span>
-          <span class="font-bold text-tinta tabular-nums">{{ formatearBs(det.subtotal) }}</span>
-        </div>
-      </div>
-
-      <div class="mt-3 flex items-center justify-between border-t border-exito-borde pt-3">
-        <span class="text-sm font-semibold text-exito">Total cobrado</span>
-        <span class="font-serif text-2xl font-semibold text-exito tabular-nums">{{ formatearBs(comprobanteVenta.total) }}</span>
-      </div>
-    </section>
-
-    <div class="no-print grid gap-6 lg:grid-cols-12">
-      <!-- Buscador y lista de libros -->
-      <section class="space-y-4 lg:col-span-7">
-        <div role="search" aria-label="Buscar libro para venta" class="card-editorial p-4">
-          <div class="grid gap-3 sm:grid-cols-3">
-            <div class="sm:col-span-2">
-              <label for="pos-buscar" class="label-editorial">
-                Buscar libro
-              </label>
-              <div class="relative">
-                <Search
-                  class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-secundario"
-                  :stroke-width="1.75"
-                  aria-hidden="true"
-                />
-                <input
-                  id="pos-buscar"
-                  v-model="busqueda"
-                  type="search"
-                  placeholder="Título, autor o ISBN..."
-                  class="input-editorial pl-9"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label for="pos-cat" class="label-editorial">
-                Categoría
-              </label>
-              <select
-                id="pos-cat"
-                v-model="categoriaFiltro"
-                class="input-editorial px-3"
-              >
-                <option value="">Todas</option>
-                <option v-for="cat in categoriasDisponibles" :key="cat" :value="cat">
-                  {{ cat }}
-                </option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div class="grid gap-3 sm:grid-cols-2">
-          <div v-if="cargandoLibros" class="col-span-full py-8 text-center text-sm text-secundario">
-            Cargando libros...
-          </div>
-          <div
-            v-else-if="librosFiltrados.length === 0"
-            class="col-span-full rounded-lg border border-dashed border-borde bg-superficie p-8 text-center text-sm text-secundario"
-          >
-            No hay libros que coincidan con tu búsqueda.
+    <!-- Workspace Dividido en 2 Columnas (Catálogo POS + Ticket fijo 380px) -->
+    <div class="no-print flex min-h-0 flex-1 overflow-hidden">
+      <!-- ===================================================================
+           COLUMNA IZQUIERDA: CATÁLOGO RÁPIDO CON SCROLL PROPIO
+           =================================================================== -->
+      <section class="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <!-- Encabezado compacto -->
+        <div class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-borde bg-papel px-4 py-3 lg:px-6">
+          <div class="flex items-center gap-3">
+            <h1 class="font-serif text-2xl font-semibold leading-none tracking-tight text-espresso">
+              Punto de Venta
+            </h1>
+            <span class="font-mono text-xs text-mist">
+              {{ librosFiltrados.length }} títulos
+            </span>
           </div>
 
-          <article
-            v-for="libro in librosFiltrados"
-            :key="libro.id"
-            class="card-editorial-interactiva flex flex-col justify-between p-3.5"
-          >
-            <div>
-              <div class="flex items-start justify-between gap-2">
-                <span class="rounded-md border border-borde bg-papel px-2 py-0.5 text-[0.6875rem] font-medium text-secundario">
-                  {{ libro.categoria }}
-                </span>
-                <span class="text-sm font-bold text-biblioteca tabular-nums">{{ formatearBs(libro.precio_venta) }}</span>
-              </div>
-              <h2 class="mt-2 font-sans text-sm font-bold leading-snug text-tinta">{{ libro.titulo }}</h2>
-              <p class="mt-0.5 text-xs text-secundario">
-                {{ libro.autor }} · <span class="font-mono tabular-nums">{{ libro.isbn }}</span>
-              </p>
-            </div>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 rounded-[4px] border border-borde-fuerte bg-superficie px-2.5 py-1.5 text-xs font-medium text-espresso transition-colors hover:border-espresso hover:bg-papel-alt"
+              @click="abrirHistorial"
+            >
+              <Clock class="h-3.5 w-3.5 text-mist" :stroke-width="1.75" aria-hidden="true" />
+              <span class="hidden sm:inline">Ventas recientes</span>
+              <span class="font-mono text-[0.6875rem] text-mist">({{ ventasRecientes.length }})</span>
+            </button>
 
-            <div class="mt-3 flex items-center justify-between gap-2 border-t border-borde pt-2.5">
-              <div class="flex gap-1.5 text-[0.6875rem]">
-                <span
-                  class="rounded-md border px-2 py-0.5 font-semibold tabular-nums"
-                  :class="
-                    libro.stock_venta > 0
-                      ? 'border-exito-borde bg-exito-fondo text-exito'
-                      : 'border-alerta-borde bg-alerta-fondo text-alerta'
-                  "
-                >
-                  Venta: {{ libro.stock_venta }}
-                </span>
-                <span class="rounded-md border border-borde bg-papel px-2 py-0.5 text-secundario tabular-nums">
-                  Sala: {{ libro.stock_sala }}
-                </span>
-              </div>
+            <button
+              v-if="comprobanteVenta"
+              type="button"
+              class="inline-flex items-center gap-1.5 rounded-[4px] border border-exito-borde bg-exito-fondo px-2.5 py-1.5 text-xs font-medium text-exito transition-colors hover:bg-exito hover:text-superficie"
+              @click="abrirComprobante"
+            >
+              <Printer class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+              <span class="hidden sm:inline">Último ticket</span>
+            </button>
 
+            <!-- Toggle Cuadrícula / Lista -->
+            <div
+              role="group"
+              aria-label="Cambiar vista del catálogo"
+              class="inline-flex rounded-[4px] border border-borde-fuerte bg-superficie p-0.5"
+            >
               <button
                 type="button"
-                :disabled="
-                  !cajaStore.tieneCajaAbierta ||
-                  libro.stock_venta <= 0 ||
-                  cantidadEnCarrito(libro.id) >= libro.stock_venta
-                "
-                class="btn-primario px-3 py-1.5 text-xs disabled:bg-hover disabled:text-secundario disabled:opacity-100"
-                @click="agregarAlCarrito(libro)"
+                class="inline-flex h-7 w-7 items-center justify-center rounded-[2px] transition-colors"
+                :class="vistaCatalogo === 'grid' ? 'bg-midnight text-superficie' : 'text-mist hover:text-espresso'"
+                aria-label="Vista cuadrícula"
+                :aria-pressed="vistaCatalogo === 'grid'"
+                @click="vistaCatalogo = 'grid'"
               >
-                {{ cantidadEnCarrito(libro.id) > 0 ? `Agregar (${cantidadEnCarrito(libro.id)})` : 'Agregar' }}
+                <LayoutGrid class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                class="inline-flex h-7 w-7 items-center justify-center rounded-[2px] transition-colors"
+                :class="vistaCatalogo === 'list' ? 'bg-midnight text-superficie' : 'text-mist hover:text-espresso'"
+                aria-label="Vista lista"
+                :aria-pressed="vistaCatalogo === 'list'"
+                @click="vistaCatalogo = 'list'"
+              >
+                <List class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
               </button>
             </div>
-          </article>
+          </div>
         </div>
-      </section>
 
-      <!-- Carrito y cobro -->
-      <aside class="lg:col-span-5">
+        <!-- Bloqueo si no hay caja abierta -->
         <div
-          class="card-editorial p-5 lg:sticky lg:top-20"
-          :class="{ 'opacity-75': !cajaStore.tieneCajaAbierta }"
+          v-if="!cajaStore.tieneCajaAbierta"
+          role="alert"
+          class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-advertencia-borde bg-advertencia-fondo px-4 py-2.5 text-xs lg:px-6"
         >
-          <div class="flex items-center justify-between border-b border-borde pb-3">
-            <div class="flex items-center gap-2">
-              <ShoppingBag class="h-4 w-4 text-biblioteca" :stroke-width="1.75" aria-hidden="true" />
-              <h2 class="font-serif text-lg font-semibold text-tinta">Carrito de venta</h2>
-            </div>
-            <button
-              v-if="carrito.length > 0"
-              type="button"
-              class="text-xs font-medium text-alerta hover:underline"
-              @click="vaciarCarrito"
+          <div class="flex items-center gap-2 text-espresso">
+            <AlertTriangle class="h-4 w-4 shrink-0 text-advertencia" :stroke-width="1.75" aria-hidden="true" />
+            <span>
+              <strong class="font-semibold text-advertencia">Caja cerrada:</strong>
+              Abre una caja para habilitar el cobro de ejemplares.
+            </span>
+          </div>
+          <RouterLink
+            to="/caja"
+            class="inline-flex items-center rounded-[4px] bg-leather px-3 py-1 text-xs font-medium text-superficie hover:bg-leather-hover"
+          >
+            Abrir caja ahora
+          </RouterLink>
+        </div>
+
+        <!-- Barra de búsqueda instantánea (atajo /) + pills horizontales de categoría -->
+        <div role="search" aria-label="Buscar libro en POS" class="shrink-0 space-y-2.5 border-b border-borde bg-papel px-4 py-3 lg:px-6">
+          <div class="relative">
+            <Search
+              class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mist"
+              :stroke-width="1.75"
+              aria-hidden="true"
+            />
+            <label for="pos-buscar" class="sr-only">Buscar libro por título, autor o ISBN</label>
+            <input
+              id="pos-buscar"
+              ref="inputBusquedaRef"
+              v-model="busqueda"
+              type="search"
+              placeholder="Buscar título, autor o ISBN..."
+              class="input-editorial py-2 pl-9 pr-12"
+            />
+            <kbd
+              class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-[2px] border border-borde-fuerte bg-papel px-1.5 py-0.5 font-mono text-[0.625rem] font-medium text-mist"
+              aria-hidden="true"
             >
-              Vaciar
+              /
+            </kbd>
+          </div>
+
+          <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Categorías POS">
+            <button
+              type="button"
+              class="shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors"
+              :class="
+                categoriaFiltro === ''
+                  ? 'border-midnight bg-midnight text-superficie'
+                  : 'border-borde-fuerte bg-superficie text-espresso/80 hover:border-espresso hover:bg-papel-alt'
+              "
+              @click="categoriaFiltro = ''"
+            >
+              Todas
+            </button>
+            <button
+              v-for="cat in categoriasDisponibles"
+              :key="cat"
+              type="button"
+              class="shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors"
+              :class="
+                categoriaFiltro === cat
+                  ? 'border-midnight bg-midnight text-superficie'
+                  : 'border-borde-fuerte bg-superficie text-espresso/80 hover:border-espresso hover:bg-papel-alt'
+              "
+              @click="categoriaFiltro = cat"
+            >
+              {{ cat }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Listado scrolleable de libros optimizado para cajero (solo stock de venta) -->
+        <div class="scroller-papel min-h-0 flex-1 overflow-y-auto p-4 pb-20 lg:px-6 lg:pb-6">
+          <div v-if="cargandoLibros" class="py-12 text-center font-mono text-xs text-mist">
+            Cargando catálogo...
+          </div>
+
+          <div
+            v-else-if="librosFiltrados.length === 0"
+            class="border border-dashed border-borde-fuerte bg-superficie p-10 text-center text-sm text-mist"
+          >
+            No hay títulos que coincidan con la búsqueda actual.
+          </div>
+
+          <!-- VISTA CUADRÍCULA (Alta densidad operativa) -->
+          <div
+            v-else-if="vistaCatalogo === 'grid'"
+            class="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3"
+          >
+            <button
+              v-for="libro in librosFiltrados"
+              :key="libro.id"
+              type="button"
+              :disabled="!puedeAgregarLibro(libro)"
+              class="group flex flex-col justify-between rounded-[2px] border bg-superficie p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-55"
+              :class="
+                cantidadEnCarrito(libro.id) > 0
+                  ? 'border-midnight bg-superficie'
+                  : 'border-borde hover:border-espresso/45 hover:bg-papel-alt/40'
+              "
+              @click="agregarAlCarrito(libro)"
+            >
+              <div class="w-full">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="truncate font-mono text-[0.625rem] uppercase tracking-[0.08em] text-mist">
+                    {{ libro.categoria }}
+                  </span>
+                  <span
+                    class="shrink-0 rounded-[2px] border px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold"
+                    :class="claseStockVenta(libro.stock_venta)"
+                  >
+                    Disp: {{ libro.stock_venta }}
+                  </span>
+                </div>
+
+                <h2 class="mt-1.5 line-clamp-2 font-sans text-[0.8125rem] font-semibold leading-snug text-espresso">
+                  {{ libro.titulo }}
+                </h2>
+                <p class="mt-0.5 truncate text-xs text-mist">
+                  {{ libro.autor }}
+                </p>
+              </div>
+
+              <div class="mt-3 flex w-full items-center justify-between border-t border-borde pt-2.5">
+                <span class="font-mono text-sm font-semibold text-midnight">
+                  {{ formatearBs(libro.precio_venta) }}
+                </span>
+
+                <span
+                  class="inline-flex h-7 items-center justify-center gap-1 rounded-[4px] px-2 font-mono text-xs font-semibold transition-colors"
+                  :class="
+                    cantidadEnCarrito(libro.id) > 0
+                      ? 'bg-midnight text-parchment'
+                      : 'border border-borde-fuerte bg-papel text-espresso group-hover:border-midnight group-hover:bg-midnight group-hover:text-superficie'
+                  "
+                >
+                  <Plus class="h-3.5 w-3.5" :stroke-width="2" aria-hidden="true" />
+                  <span v-if="cantidadEnCarrito(libro.id) > 0">{{ cantidadEnCarrito(libro.id) }}</span>
+                </span>
+              </div>
             </button>
           </div>
 
-          <div v-if="errorVenta" role="alert" class="alerta-error mt-3 px-3 py-2 text-xs">
-            {{ errorVenta }}
+          <!-- VISTA LISTA (Ultra-densa para velocidad máxima de cobro) -->
+          <div v-else class="divide-y divide-borde border border-borde bg-superficie">
+            <button
+              v-for="libro in librosFiltrados"
+              :key="libro.id"
+              type="button"
+              :disabled="!puedeAgregarLibro(libro)"
+              class="group flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-papel-alt/60 disabled:cursor-not-allowed disabled:opacity-55"
+              :class="cantidadEnCarrito(libro.id) > 0 ? 'bg-papel-alt/40' : ''"
+              @click="agregarAlCarrito(libro)"
+            >
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                  <span class="truncate text-sm font-semibold text-espresso">{{ libro.titulo }}</span>
+                  <span class="hidden shrink-0 font-mono text-[0.625rem] uppercase tracking-wider text-mist sm:inline">
+                    {{ libro.categoria }}
+                  </span>
+                </div>
+                <p class="truncate text-xs text-mist">
+                  {{ libro.autor }} · <span class="font-mono">{{ libro.isbn }}</span>
+                </p>
+              </div>
+
+              <div class="flex shrink-0 items-center gap-3">
+                <span
+                  class="rounded-[2px] border px-1.5 py-0.5 font-mono text-[0.6875rem] font-semibold"
+                  :class="claseStockVenta(libro.stock_venta)"
+                >
+                  Disp: {{ libro.stock_venta }}
+                </span>
+
+                <span class="w-20 text-right font-mono text-sm font-semibold text-midnight">
+                  {{ formatearBs(libro.precio_venta) }}
+                </span>
+
+                <span
+                  class="inline-flex h-7 min-w-[2rem] items-center justify-center gap-1 rounded-[4px] px-2 font-mono text-xs font-semibold transition-colors"
+                  :class="
+                    cantidadEnCarrito(libro.id) > 0
+                      ? 'bg-midnight text-parchment'
+                      : 'border border-borde-fuerte bg-papel text-espresso group-hover:border-midnight group-hover:bg-midnight group-hover:text-superficie'
+                  "
+                >
+                  <Plus class="h-3.5 w-3.5" :stroke-width="2" aria-hidden="true" />
+                  <span v-if="cantidadEnCarrito(libro.id) > 0">{{ cantidadEnCarrito(libro.id) }}</span>
+                </span>
+              </div>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           COLUMNA DERECHA: TICKET / CARRITO DE VENTA (380px fijo en desktop)
+           =================================================================== -->
+      <aside
+        aria-label="Ticket de venta"
+        class="hidden h-full w-[380px] shrink-0 flex-col border-l border-borde bg-superficie lg:flex"
+      >
+        <!-- Cabecera Ticket -->
+        <div class="flex shrink-0 items-center justify-between border-b border-borde px-5 py-3.5">
+          <div class="flex items-center gap-2">
+            <ShoppingBag class="h-4 w-4 text-midnight" :stroke-width="1.75" aria-hidden="true" />
+            <h2 class="font-serif text-xl font-semibold text-espresso">Ticket de Venta</h2>
+            <span class="rounded-[2px] border border-borde bg-papel px-1.5 py-0.5 font-mono text-[0.6875rem] font-semibold text-espresso">
+              {{ totalUnidadesCarrito }}
+            </span>
           </div>
 
-          <div v-if="carrito.length === 0" class="py-10 text-center text-sm text-secundario">
-            Agrega libros desde el listado para armar una venta.
+          <button
+            v-if="carrito.length > 0"
+            type="button"
+            class="text-xs font-medium text-alerta transition-colors hover:underline"
+            @click="vaciarCarrito"
+          >
+            Vaciar
+          </button>
+        </div>
+
+        <!-- Error de venta -->
+        <div v-if="errorVenta" role="alert" class="alerta-error mx-4 mt-3 px-3 py-2 text-xs">
+          {{ errorVenta }}
+        </div>
+
+        <!-- Lista scrolleable de ítems -->
+        <div class="scroller-papel min-h-0 flex-1 overflow-y-auto px-4 py-3">
+          <div
+            v-if="carrito.length === 0"
+            class="flex h-full flex-col items-center justify-center py-10 text-center"
+          >
+            <ShoppingBag class="h-6 w-6 text-mist/60" :stroke-width="1.5" aria-hidden="true" />
+            <p class="mt-2.5 text-sm font-medium text-espresso/80">Ticket vacío</p>
+            <p class="mt-1 max-w-[14rem] text-xs text-mist">
+              Haz clic en cualquier ejemplar del catálogo para agregarlo al cobro.
+            </p>
           </div>
 
-          <div v-else class="mt-4 space-y-3.5">
-            <div class="max-h-72 space-y-2 overflow-y-auto pr-1">
-              <div
-                v-for="item in carrito"
-                :key="item.libro.id"
-                class="flex items-center justify-between gap-2 rounded-md border border-borde bg-papel p-2.5"
-              >
+          <div v-else class="divide-y divide-borde">
+            <div
+              v-for="item in carrito"
+              :key="item.libro.id"
+              class="py-3 first:pt-1"
+            >
+              <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0 flex-1">
-                  <p class="truncate text-xs font-bold text-tinta">{{ item.libro.titulo }}</p>
-                  <p class="text-[0.6875rem] text-secundario tabular-nums">
-                    {{ formatearBs(item.libro.precio_venta) }} c/u · Disp: {{ item.libro.stock_venta }}
+                  <p class="truncate text-xs font-semibold text-espresso">{{ item.libro.titulo }}</p>
+                  <p class="mt-0.5 font-mono text-[0.6875rem] text-mist">
+                    {{ formatearBs(item.libro.precio_venta) }} c/u
                   </p>
                 </div>
+                <span class="shrink-0 font-mono text-xs font-semibold text-espresso">
+                  {{ formatearBs(Number(item.libro.precio_venta) * item.cantidad) }}
+                </span>
+              </div>
 
-                <div class="flex items-center gap-1">
+              <div class="mt-2 flex items-center justify-between">
+                <div class="inline-flex items-center rounded-[4px] border border-borde-fuerte bg-papel">
                   <button
                     type="button"
                     aria-label="Disminuir cantidad"
-                    class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-borde bg-superficie text-tinta transition hover:bg-hover"
+                    class="inline-flex h-6 w-6 items-center justify-center text-espresso transition-colors hover:bg-papel-alt"
                     @click="cambiarCantidad(item.libro.id, -1)"
                   >
-                    <Minus class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+                    <Minus class="h-3 w-3" :stroke-width="2" aria-hidden="true" />
                   </button>
-                  <span class="w-6 text-center text-xs font-bold text-tinta tabular-nums">{{ item.cantidad }}</span>
+                  <span class="w-7 text-center font-mono text-xs font-semibold text-espresso">
+                    {{ item.cantidad }}
+                  </span>
                   <button
                     type="button"
                     aria-label="Aumentar cantidad"
                     :disabled="item.cantidad >= item.libro.stock_venta"
-                    class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-borde bg-superficie text-tinta transition hover:bg-hover disabled:opacity-40"
+                    class="inline-flex h-6 w-6 items-center justify-center text-espresso transition-colors hover:bg-papel-alt disabled:opacity-35"
                     @click="cambiarCantidad(item.libro.id, 1)"
                   >
-                    <Plus class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Quitar libro"
-                    class="ml-1 inline-flex h-7 w-7 items-center justify-center rounded-md text-alerta transition hover:bg-alerta-fondo"
-                    @click="quitarDelCarrito(item.libro.id)"
-                  >
-                    <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+                    <Plus class="h-3 w-3" :stroke-width="2" aria-hidden="true" />
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  aria-label="Quitar ítem"
+                  class="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-mist transition-colors hover:bg-alerta-fondo hover:text-alerta"
+                  @click="quitarDelCarrito(item.libro.id)"
+                >
+                  <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+                </button>
               </div>
             </div>
+          </div>
+        </div>
 
-            <fieldset class="border-t border-borde pt-3">
-              <legend class="text-xs font-semibold uppercase tracking-wider text-secundario">
-                Método de pago
-              </legend>
-              <div class="mt-2 grid grid-cols-2 gap-2">
-                <label
-                  v-for="m in METODOS_PAGO"
-                  :key="m.value"
-                  class="flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-xs font-medium transition-colors"
-                  :class="
-                    metodoPago === m.value
-                      ? 'border-biblioteca bg-biblioteca-suave font-semibold text-biblioteca'
-                      : 'border-borde bg-superficie text-tinta hover:bg-hover'
-                  "
-                >
-                  <input
-                    v-model="metodoPago"
-                    type="radio"
-                    name="metodo_pago"
-                    :value="m.value"
-                  />
-                  <span>{{ m.label }}</span>
-                </label>
-              </div>
-            </fieldset>
+        <!-- Pie fijo de cobro rápido (siempre visible) -->
+        <div class="shrink-0 space-y-3 border-t border-borde bg-papel/75 p-4">
+          <!-- Cliente opcional compacto -->
+          <div>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 font-mono text-[0.6875rem] text-mist transition-colors hover:text-espresso"
+              @click="mostrarClienteId = !mostrarClienteId"
+            >
+              <User class="h-3 w-3" :stroke-width="1.75" aria-hidden="true" />
+              <span>{{ mostrarClienteId || clienteIdInput ? 'Ocultar cliente registrado' : '+ Asociar ID de cliente (opcional)' }}</span>
+            </button>
+            <input
+              v-if="mostrarClienteId || clienteIdInput"
+              v-model="clienteIdInput"
+              type="number"
+              min="1"
+              placeholder="ID de cliente registrado"
+              aria-label="ID de cliente registrado (opcional)"
+              class="input-editorial mt-1.5 py-1.5 font-mono text-xs"
+            />
+          </div>
 
-            <div>
-              <label for="pos-cliente-id" class="mb-1 block text-xs font-medium text-secundario">
-                ID Cliente registrado (opcional)
+          <!-- Método de pago -->
+          <fieldset>
+            <legend class="mb-1.5 font-mono text-[0.625rem] font-medium uppercase tracking-[0.1em] text-mist">
+              Método de pago
+            </legend>
+            <div class="grid grid-cols-4 gap-1">
+              <button
+                v-for="m in METODOS_PAGO"
+                :key="m.value"
+                type="button"
+                class="rounded-[4px] border px-1.5 py-1.5 text-[0.6875rem] font-medium transition-colors"
+                :class="
+                  metodoPago === m.value
+                    ? 'border-midnight bg-midnight text-superficie'
+                    : 'border-borde-fuerte bg-superficie text-espresso hover:bg-papel-alt'
+                "
+                @click="metodoPago = m.value"
+              >
+                {{ m.label }}
+              </button>
+            </div>
+          </fieldset>
+
+          <!-- Pago rápido en efectivo y cálculo automático de cambio -->
+          <div v-if="metodoPago === 'efectivo'" class="space-y-2 border-t border-borde pt-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <label for="pos-monto-recibido" class="font-mono text-[0.6875rem] uppercase tracking-wider text-mist">
+                Recibido (Bs)
               </label>
               <input
-                id="pos-cliente-id"
-                v-model="clienteIdInput"
+                id="pos-monto-recibido"
+                v-model="montoRecibidoInput"
                 type="number"
-                min="1"
-                placeholder="Dejar vacío para venta rápida"
-                class="input-editorial px-3 py-1.5 text-xs tabular-nums"
+                step="0.50"
+                min="0"
+                placeholder="0.00"
+                class="input-editorial w-32 py-1 text-right font-mono text-xs font-semibold"
               />
             </div>
 
-            <div class="border-t border-borde pt-3">
-              <div class="flex items-baseline justify-between">
-                <span class="text-sm font-semibold text-tinta">Total a cobrar</span>
-                <span class="font-serif text-2xl font-semibold text-biblioteca tabular-nums">{{ formatearBs(totalCarrito) }}</span>
-              </div>
-
+            <div class="grid grid-cols-4 gap-1">
               <button
                 type="button"
-                :disabled="!cajaStore.tieneCajaAbierta || procesandoVenta"
-                class="btn-primario mt-3 w-full py-3 disabled:bg-borde disabled:text-secundario disabled:opacity-100"
-                @click="confirmarVenta"
+                :disabled="totalCarrito <= 0"
+                class="rounded-[4px] border border-borde-fuerte bg-superficie py-1 font-mono text-[0.6875rem] font-medium text-espresso transition-colors hover:border-midnight hover:bg-papel-alt disabled:opacity-40"
+                @click="fijarDenominacion('exacto')"
               >
-                {{ procesandoVenta ? 'Procesando venta...' : `Confirmar venta (${formatearBs(totalCarrito)})` }}
+                Exacto
+              </button>
+              <button
+                type="button"
+                class="rounded-[4px] border border-borde-fuerte bg-superficie py-1 font-mono text-[0.6875rem] font-medium text-espresso transition-colors hover:border-midnight hover:bg-papel-alt"
+                @click="fijarDenominacion(50)"
+              >
+                Bs 50
+              </button>
+              <button
+                type="button"
+                class="rounded-[4px] border border-borde-fuerte bg-superficie py-1 font-mono text-[0.6875rem] font-medium text-espresso transition-colors hover:border-midnight hover:bg-papel-alt"
+                @click="fijarDenominacion(100)"
+              >
+                Bs 100
+              </button>
+              <button
+                type="button"
+                class="rounded-[4px] border border-borde-fuerte bg-superficie py-1 font-mono text-[0.6875rem] font-medium text-espresso transition-colors hover:border-midnight hover:bg-papel-alt"
+                @click="fijarDenominacion(200)"
+              >
+                Bs 200
               </button>
             </div>
+
+            <div
+              v-if="cambioCalculado !== null && totalCarrito > 0"
+              class="flex items-center justify-between rounded-[2px] border px-2.5 py-1.5 font-mono text-xs"
+              :class="
+                cambioCalculado >= 0
+                  ? 'border-exito-borde bg-exito-fondo text-exito'
+                  : 'border-advertencia-borde bg-advertencia-fondo text-advertencia'
+              "
+            >
+              <span>{{ cambioCalculado >= 0 ? 'Cambio a entregar' : 'Monto faltante' }}</span>
+              <strong class="font-semibold">{{ formatearBs(Math.abs(cambioCalculado)) }}</strong>
+            </div>
           </div>
+
+          <!-- Subtotal y Total -->
+          <div class="space-y-1 border-t border-borde pt-2.5">
+            <div class="flex items-center justify-between text-xs text-mist">
+              <span>Subtotal ({{ totalUnidadesCarrito }} ítems)</span>
+              <span class="font-mono">{{ formatearBs(totalCarrito) }}</span>
+            </div>
+            <div class="flex items-baseline justify-between">
+              <span class="text-sm font-semibold text-espresso">Total a cobrar</span>
+              <span class="font-mono text-2xl font-semibold text-midnight">
+                {{ formatearBs(totalCarrito) }}
+              </span>
+            </div>
+          </div>
+
+          <!-- CTA Principal Cobrar + Badge F9 -->
+          <button
+            type="button"
+            :disabled="!puedeConfirmarVenta"
+            class="flex w-full items-center justify-between rounded-[4px] bg-midnight px-4 py-3 text-sm font-semibold text-superficie transition-colors hover:bg-midnight-elevated disabled:cursor-not-allowed disabled:opacity-45"
+            @click="confirmarVenta"
+          >
+            <span>
+              {{ procesandoVenta ? 'Procesando cobro...' : `Cobrar ${formatearBs(totalCarrito)}` }}
+            </span>
+            <kbd class="rounded-[2px] border border-parchment/35 bg-midnight-elevated px-1.5 py-0.5 font-mono text-[0.625rem] font-medium text-parchment">
+              F9
+            </kbd>
+          </button>
         </div>
       </aside>
     </div>
 
-    <!-- Historial reciente -->
-    <section class="card-editorial no-print overflow-hidden">
-      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-borde px-5 py-3.5">
+    <!-- =====================================================================
+         BARRA INFERIOR Y PANEL COLAPSABLE DE TICKET PARA MÓVIL / TABLET (< lg)
+         ===================================================================== -->
+    <div class="no-print fixed inset-x-0 bottom-0 z-30 border-t border-borde-fuerte bg-superficie lg:hidden">
+      <!-- Panel expandible -->
+      <div
+        v-if="ticketMovilAbierto"
+        class="max-h-[75dvh] overflow-y-auto border-b border-borde bg-superficie p-4"
+      >
+        <div class="mb-3 flex items-center justify-between border-b border-borde pb-2.5">
+          <h2 class="font-serif text-lg font-semibold text-espresso">
+            Ticket de Venta ({{ totalUnidadesCarrito }})
+          </h2>
+          <div class="flex items-center gap-3">
+            <button
+              v-if="carrito.length > 0"
+              type="button"
+              class="text-xs font-medium text-alerta"
+              @click="vaciarCarrito"
+            >
+              Vaciar
+            </button>
+            <button
+              type="button"
+              class="rounded-[4px] border border-borde-fuerte p-1 text-espresso"
+              aria-label="Ocultar ticket"
+              @click="ticketMovilAbierto = false"
+            >
+              <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <div v-if="errorVenta" role="alert" class="alerta-error mb-3 px-3 py-2 text-xs">
+          {{ errorVenta }}
+        </div>
+
+        <div v-if="carrito.length === 0" class="py-6 text-center text-xs text-mist">
+          Agrega ejemplares desde el catálogo para cobrar.
+        </div>
+
+        <div v-else class="space-y-3">
+          <div class="max-h-44 divide-y divide-borde overflow-y-auto">
+            <div v-for="item in carrito" :key="item.libro.id" class="flex items-center justify-between gap-2 py-2">
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-xs font-semibold text-espresso">{{ item.libro.titulo }}</p>
+                <p class="font-mono text-[0.6875rem] text-mist">{{ formatearBs(item.libro.precio_venta) }} c/u</p>
+              </div>
+              <div class="flex items-center gap-1">
+                <button
+                  type="button"
+                  class="inline-flex h-6 w-6 items-center justify-center rounded-[4px] border border-borde-fuerte bg-papel"
+                  @click="cambiarCantidad(item.libro.id, -1)"
+                >
+                  <Minus class="h-3 w-3" />
+                </button>
+                <span class="w-6 text-center font-mono text-xs font-semibold">{{ item.cantidad }}</span>
+                <button
+                  type="button"
+                  :disabled="item.cantidad >= item.libro.stock_venta"
+                  class="inline-flex h-6 w-6 items-center justify-center rounded-[4px] border border-borde-fuerte bg-papel disabled:opacity-40"
+                  @click="cambiarCantidad(item.libro.id, 1)"
+                >
+                  <Plus class="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-4 gap-1 border-t border-borde pt-2.5">
+            <button
+              v-for="m in METODOS_PAGO"
+              :key="m.value"
+              type="button"
+              class="rounded-[4px] border px-1.5 py-1.5 text-[0.6875rem] font-medium"
+              :class="
+                metodoPago === m.value
+                  ? 'border-midnight bg-midnight text-superficie'
+                  : 'border-borde-fuerte bg-papel text-espresso'
+              "
+              @click="metodoPago = m.value"
+            >
+              {{ m.label }}
+            </button>
+          </div>
+
+          <div v-if="metodoPago === 'efectivo'" class="flex items-center justify-between gap-2">
+            <span class="font-mono text-xs text-mist">Recibido:</span>
+            <input
+              v-model="montoRecibidoInput"
+              type="number"
+              step="0.50"
+              min="0"
+              placeholder="0.00"
+              class="input-editorial w-28 py-1 text-right font-mono text-xs"
+            />
+            <span v-if="cambioCalculado !== null && cambioCalculado >= 0" class="font-mono text-xs font-semibold text-exito">
+              Cambio: {{ formatearBs(cambioCalculado) }}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            :disabled="!puedeConfirmarVenta"
+            class="btn-primario w-full py-2.5"
+            @click="confirmarVenta"
+          >
+            {{ procesandoVenta ? 'Procesando...' : `Cobrar ${formatearBs(totalCarrito)}` }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Barra compacta siempre visible en móvil -->
+      <div class="flex items-center justify-between gap-3 px-4 py-2.5">
         <div>
-          <h2 id="tabla-ventas-titulo" class="font-serif text-lg font-semibold text-tinta">Ventas recientes</h2>
-          <p class="text-xs text-secundario">
-            {{ authStore.esCajero ? 'Mostrando únicamente tus ventas registradas.' : 'Historial global de ventas.' }}
+          <p class="font-mono text-[0.625rem] uppercase tracking-wider text-mist">
+            {{ totalUnidadesCarrito }} {{ totalUnidadesCarrito === 1 ? 'ítem' : 'ítems' }}
+          </p>
+          <p class="font-mono text-base font-semibold text-midnight">
+            {{ formatearBs(totalCarrito) }}
           </p>
         </div>
         <button
           type="button"
-          class="btn-secundario px-3 py-1.5 text-xs"
-          @click="cargarVentasRecientes"
+          class="btn-primario px-4 py-2 text-xs"
+          @click="ticketMovilAbierto = !ticketMovilAbierto"
         >
-          <RefreshCw class="h-3.5 w-3.5 text-secundario" :stroke-width="1.75" aria-hidden="true" />
-          <span>Refrescar</span>
+          <ShoppingBag class="h-3.5 w-3.5 text-parchment" :stroke-width="1.75" aria-hidden="true" />
+          <span>{{ ticketMovilAbierto ? 'Ocultar Ticket' : 'Ver Ticket y Cobrar' }}</span>
         </button>
       </div>
+    </div>
 
-      <div tabindex="0" role="region" aria-labelledby="tabla-ventas-titulo" class="tabla-wrapper">
-        <table class="tabla-operativa">
-          <thead>
-            <tr>
-              <th scope="col">Venta</th>
-              <th scope="col">Fecha</th>
-              <th scope="col">Cajero</th>
-              <th scope="col">Método</th>
-              <th scope="col">Ítems</th>
-              <th scope="col" class="text-right">Total</th>
-            </tr>
-          </thead>
-          <tbody class="bg-superficie">
-            <tr v-if="cargandoVentas">
-              <td colspan="6" class="py-6 text-center text-secundario">Cargando historial...</td>
-            </tr>
-            <tr v-else-if="ventasRecientes.length === 0">
-              <td colspan="6" class="py-6 text-center text-secundario">No hay ventas registradas aún.</td>
-            </tr>
-            <tr v-for="venta in ventasRecientes" :key="venta.id">
-              <td class="whitespace-nowrap font-mono text-xs font-bold text-tinta tabular-nums">#{{ venta.id }}</td>
-              <td class="whitespace-nowrap text-xs text-secundario tabular-nums">{{ formatearFechaHora(venta.fecha) }}</td>
-              <td class="whitespace-nowrap text-xs text-tinta">{{ venta.cajero?.nombre || '—' }}</td>
-              <td class="whitespace-nowrap text-xs text-secundario">{{ etiquetaMetodoPago(venta.metodo_pago) }}</td>
-              <td class="text-xs text-secundario">
-                <span v-for="(d, idx) in venta.detalles" :key="d.id">
-                  <span class="font-semibold text-tinta tabular-nums">{{ d.cantidad }}x</span> {{ d.libro?.titulo || `#${d.libro_id}` }}<span v-if="idx < venta.detalles.length - 1">, </span>
+    <!-- =====================================================================
+         MODAL DE COMPROBANTE IMPRIMIBLE
+         ===================================================================== -->
+    <dialog
+      ref="dialogComprobanteRef"
+      closedby="any"
+      aria-labelledby="dialog-comprobante-titulo"
+      class="dialog-editorial print-area"
+      style="--dialog-max-w: 32rem"
+      @cancel="manejarCancelDialogo($event, dialogComprobanteRef)"
+      @click="manejarClickBackdrop($event, dialogComprobanteRef)"
+    >
+      <template v-if="comprobanteVenta">
+        <div class="flex items-start justify-between gap-3 border-b border-borde pb-4">
+          <div>
+            <span class="inline-flex items-center gap-1 rounded-[2px] border border-exito-borde bg-exito-fondo px-2 py-0.5 font-mono text-[0.6875rem] font-semibold text-exito">
+              <CheckCircle2 class="h-3 w-3" :stroke-width="1.75" aria-hidden="true" />
+              <span>Venta registrada</span>
+            </span>
+            <h1 id="dialog-comprobante-titulo" class="mt-2 font-serif text-2xl font-semibold text-espresso">
+              Comprobante <span class="font-mono text-lg">#{{ comprobanteVenta.id }}</span>
+            </h1>
+            <p class="mt-0.5 font-mono text-[0.6875rem] text-mist">
+              {{ formatearFechaHora(comprobanteVenta.fecha) }} ·
+              {{ etiquetaMetodoPago(comprobanteVenta.metodo_pago) }} ·
+              {{ comprobanteVenta.cajero?.nombre || authStore.user?.nombre }}
+            </p>
+          </div>
+          <button
+            type="button"
+            class="no-print inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-borde-fuerte text-espresso hover:bg-papel-alt"
+            aria-label="Cerrar comprobante"
+            @click="cerrarComprobante"
+          >
+            <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div class="mt-4 divide-y divide-borde border-y border-borde">
+          <div
+            v-for="det in comprobanteVenta.detalles"
+            :key="det.id"
+            class="flex items-center justify-between gap-3 py-2.5 text-xs"
+          >
+            <span class="min-w-0">
+              <strong class="font-mono font-semibold text-espresso">{{ det.cantidad }}x</strong>
+              <span class="ml-1.5 text-espresso">{{ det.libro?.titulo || `Libro #${det.libro_id}` }}</span>
+              <span class="ml-1 font-mono text-mist">({{ formatearBs(det.precio_unitario) }})</span>
+            </span>
+            <span class="shrink-0 font-mono font-semibold text-espresso">{{ formatearBs(det.subtotal) }}</span>
+          </div>
+        </div>
+
+        <div class="mt-4 flex items-baseline justify-between">
+          <span class="text-sm font-semibold text-espresso">Total cobrado</span>
+          <span class="font-mono text-2xl font-semibold text-exito">
+            {{ formatearBs(comprobanteVenta.total) }}
+          </span>
+        </div>
+
+        <div class="no-print mt-5 flex justify-end gap-2 border-t border-borde pt-4">
+          <button type="button" class="btn-secundario text-xs" @click="cerrarComprobante">
+            Cerrar
+          </button>
+          <button type="button" class="btn-primario text-xs" @click="imprimirComprobante">
+            <Printer class="h-3.5 w-3.5 text-parchment" :stroke-width="1.75" aria-hidden="true" />
+            <span>Imprimir</span>
+          </button>
+        </div>
+      </template>
+    </dialog>
+
+    <!-- =====================================================================
+         DRAWER DE VENTAS RECIENTES
+         ===================================================================== -->
+    <dialog
+      ref="drawerHistorialRef"
+      closedby="any"
+      aria-labelledby="drawer-historial-titulo"
+      class="drawer-editorial no-print"
+      style="--drawer-max-w: 36rem"
+      @cancel="manejarCancelDialogo($event, drawerHistorialRef)"
+      @click="manejarClickBackdrop($event, drawerHistorialRef)"
+    >
+      <header class="flex shrink-0 items-center justify-between border-b border-borde bg-papel px-5 py-4">
+        <div>
+          <h1 id="drawer-historial-titulo" class="font-serif text-xl font-semibold text-espresso">
+            Ventas recientes
+          </h1>
+          <p class="text-xs text-mist">
+            {{ authStore.esCajero ? 'Tus operaciones registradas' : 'Historial global reciente' }}
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            class="btn-secundario px-2.5 py-1.5 text-xs"
+            @click="cargarVentasRecientes"
+          >
+            <RefreshCw class="h-3.5 w-3.5 text-mist" :stroke-width="1.75" aria-hidden="true" />
+            <span>Refrescar</span>
+          </button>
+          <button
+            type="button"
+            class="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-borde-fuerte bg-superficie text-espresso hover:bg-papel-alt"
+            aria-label="Cerrar historial"
+            @click="cerrarHistorial"
+          >
+            <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+
+      <div class="scroller-papel flex-1 overflow-y-auto p-5">
+        <div v-if="cargandoVentas" class="py-10 text-center font-mono text-xs text-mist">
+          Cargando historial...
+        </div>
+        <div v-else-if="ventasRecientes.length === 0" class="py-10 text-center text-sm text-mist">
+          No hay ventas registradas aún.
+        </div>
+        <div v-else class="divide-y divide-borde border border-borde bg-superficie">
+          <article
+            v-for="venta in ventasRecientes"
+            :key="venta.id"
+            class="p-3.5 transition-colors hover:bg-papel-alt/40"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-xs font-semibold text-midnight">#{{ venta.id }}</span>
+                <span class="rounded-[2px] border border-borde bg-papel px-1.5 py-0.5 font-mono text-[0.625rem] text-espresso">
+                  {{ etiquetaMetodoPago(venta.metodo_pago) }}
                 </span>
-              </td>
-              <td class="whitespace-nowrap text-right font-bold text-tinta tabular-nums">{{ formatearBs(venta.total) }}</td>
-            </tr>
-          </tbody>
-        </table>
+              </div>
+              <span class="font-mono text-sm font-semibold text-espresso">
+                {{ formatearBs(venta.total) }}
+              </span>
+            </div>
+
+            <p class="mt-1 font-mono text-[0.6875rem] text-mist">
+              {{ formatearFechaHora(venta.fecha) }} · {{ venta.cajero?.nombre || '—' }}
+            </p>
+
+            <p class="mt-2 text-xs text-espresso/85">
+              <span v-for="(d, idx) in venta.detalles" :key="d.id">
+                <span class="font-mono font-semibold">{{ d.cantidad }}x</span> {{ d.libro?.titulo || `#${d.libro_id}` }}<span v-if="idx < venta.detalles.length - 1">, </span>
+              </span>
+            </p>
+          </article>
+        </div>
       </div>
-    </section>
+    </dialog>
   </div>
 </template>

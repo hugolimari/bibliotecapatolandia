@@ -1,136 +1,411 @@
 <script setup>
-import { onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { AlertCircle, ArrowRight, BookOpen, RotateCcw, Search } from 'lucide-vue-next'
+import {
+  AlertCircle,
+  ArrowDown,
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  RotateCcw,
+  Search,
+  ShoppingBag,
+  X,
+} from 'lucide-vue-next'
 import PortadaLibro from '../../components/PortadaLibro.vue'
+import { useAuthStore } from '../../stores/authStore'
 import { useCatalogoStore } from '../../stores/catalogoStore'
-import { TARIFAS_SALA, formatearBs } from '../../utils/format'
+import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
+import { TARIFAS_SALA, estiloPortadaCategoria, formatearBs } from '../../utils/format'
 
+const authStore = useAuthStore()
 const catalogoStore = useCatalogoStore()
 
-onMounted(() => {
-  catalogoStore.cargarLibros()
+const libroDestacado = ref(null)
+const portadaDestacadaError = ref(false)
+const libroDetalle = ref(null)
+const drawerDetalleRef = ref(null)
+let debounceTimer = null
+
+const hayFiltrosActivos = computed(() => {
+  return Boolean(
+    catalogoStore.filtros.q.trim() ||
+    catalogoStore.filtros.categoria ||
+    catalogoStore.filtros.disponible_venta ||
+    catalogoStore.filtros.disponible_sala,
+  )
 })
 
-function buscar() {
-  catalogoStore.cargarLibros()
-}
+const estiloLibroDestacado = computed(() =>
+  estiloPortadaCategoria(libroDestacado.value?.categoria || 'Programación'),
+)
+
+const listaPases = computed(() => [
+  { clave: 'por_hora', numero: '01', ...TARIFAS_SALA.por_hora },
+  { clave: 'por_dia', numero: '02', ...TARIFAS_SALA.por_dia },
+  { clave: 'mensual', numero: '03', ...TARIFAS_SALA.mensual },
+])
+
+onMounted(async () => {
+  const lista = await catalogoStore.cargarLibros()
+  if (lista.length > 0 && !libroDestacado.value) {
+    libroDestacado.value = lista.find((l) => l.stock_venta > 0) || lista[0]
+  }
+})
+
+watch(
+  () => libroDestacado.value?.portada_url,
+  () => {
+    portadaDestacadaError.value = false
+  },
+)
+
+watch(
+  () => catalogoStore.filtros.q,
+  () => {
+    clearTimeout(debounceTimer)
+    debounceTimer = setTimeout(() => {
+      catalogoStore.cargarLibros()
+    }, 240)
+  },
+)
+
+onBeforeUnmount(() => {
+  clearTimeout(debounceTimer)
+})
 
 function seleccionarCategoria(categoria) {
   catalogoStore.filtros.categoria = categoria
   catalogoStore.cargarLibros()
 }
 
+function aplicarFiltroInmediato() {
+  catalogoStore.cargarLibros()
+}
+
 function restablecerFiltros() {
+  clearTimeout(debounceTimer)
   catalogoStore.limpiarFiltros()
   catalogoStore.cargarLibros()
+}
+
+function abrirDetalleLibro(libro) {
+  libroDetalle.value = libro
+  abrirDialogo(drawerDetalleRef.value)
+}
+
+function limpiarDetalleLibro() {
+  libroDetalle.value = null
+}
+
+function cerrarDetalleLibro() {
+  cerrarDialogo(drawerDetalleRef.value, limpiarDetalleLibro)
+}
+
+function irASeccion(selector) {
+  const el = document.querySelector(selector)
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 }
 </script>
 
 <template>
-  <div class="space-y-6">
-    <section class="card-editorial p-6 sm:p-8">
-      <div class="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
-        <div class="max-w-2xl space-y-2.5">
-          <span class="inline-flex items-center gap-1.5 rounded-md border border-lectura-borde bg-lectura-fondo px-2.5 py-1 text-xs font-semibold text-lectura">
-            <BookOpen class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
-            <span>Catálogo en tiempo real · Librería y Sala de Lectura</span>
-          </span>
-          <h1 class="font-serif text-3xl font-semibold tracking-tight text-tinta sm:text-4xl">
-            Explora nuestro catálogo de libros
-          </h1>
-          <p class="max-w-prose text-sm leading-relaxed text-secundario sm:text-base">
-            Consulta precios vigentes, ejemplares disponibles para compra en librería y títulos reservados para lectura en sala.
-          </p>
-        </div>
+  <div>
+    <!-- =====================================================================
+         HERO EDITORIAL ASIMÉTRICO (Grid 12 columnas, filete inferior 1px)
+         ===================================================================== -->
+    <section class="border-b border-borde bg-papel">
+      <div class="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+        <div class="grid items-center gap-12 lg:grid-cols-12 lg:gap-10">
+          <!-- Izquierda (7 cols) -->
+          <div class="space-y-6 lg:col-span-7">
+            <p class="font-mono text-[0.6875rem] font-medium uppercase tracking-[0.16em] text-leather">
+              LIBRERÍA &amp; SALA DE LECTURA · LA PAZ
+            </p>
 
-        <div class="rounded-lg border border-borde bg-papel p-3.5 lg:min-w-[21rem]">
-          <p class="mb-2 text-[0.6875rem] font-semibold uppercase tracking-wider text-lectura">
-            Tarifas de Sala de Lectura
-          </p>
-          <div class="grid grid-cols-3 gap-2 text-center">
-            <div
-              v-for="(info, clave) in TARIFAS_SALA"
-              :key="clave"
-              class="rounded-md border border-borde bg-superficie px-2.5 py-2"
-            >
-              <p class="text-[0.6875rem] font-medium text-secundario">{{ info.label }}</p>
-              <p class="mt-0.5 text-sm font-bold text-tinta tabular-nums sm:text-base">{{ formatearBs(info.precio) }}</p>
+            <h1 class="font-serif text-4xl font-semibold leading-[1.05] tracking-[-0.02em] text-espresso sm:text-5xl lg:text-[3.75rem]">
+              Un archivo vivo para
+              <em class="font-medium italic text-leather">leer</em>,
+              investigar y coleccionar.
+            </h1>
+
+            <p class="max-w-xl text-base leading-relaxed text-espresso/75 sm:text-[1.0625rem]">
+              Ejemplares seleccionados de programación, literatura, ciencia e historia disponibles para compra directa en librería, junto a una sala de lectura silenciosa abierta con pases por hora, día o mes.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-3 pt-2">
+              <button
+                type="button"
+                class="inline-flex items-center gap-2 rounded-[4px] bg-midnight px-5 py-3 text-sm font-medium text-superficie transition-colors hover:bg-midnight-elevated"
+                @click="irASeccion('#catalogo')"
+              >
+                <span>Explorar catálogo</span>
+                <ArrowDown class="h-4 w-4 text-parchment" :stroke-width="1.75" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                class="inline-flex items-center gap-2 rounded-[4px] border border-espresso bg-transparent px-5 py-3 text-sm font-medium text-espresso transition-colors hover:bg-papel-alt"
+                @click="irASeccion('#sala-de-lectura')"
+              >
+                <span>Ver pases de sala</span>
+                <ArrowRight class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <!-- Derecha (5 cols): Vitrina Editorial con Libro 3D en CSS -->
+          <div class="flex flex-col items-center lg:col-span-5 lg:items-end">
+            <div class="w-full max-w-md border-t border-borde pt-8 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0">
+              <div class="flex flex-col items-center">
+                <p class="mb-6 self-start font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-mist">
+                  Edición destacada en vitrina
+                </p>
+
+                <!-- Escenario 3D CSS -->
+                <button
+                  v-if="libroDestacado"
+                  type="button"
+                  class="book-stage group cursor-pointer bg-transparent p-2 text-left focus-visible:outline-midnight"
+                  :aria-label="`Ver ficha de ${libroDestacado.titulo}`"
+                  @click="abrirDetalleLibro(libroDestacado)"
+                >
+                  <div class="book-3d">
+                    <div class="book-back"></div>
+                    <div class="book-pages"></div>
+                    <div class="book-spine flex items-center justify-center">
+                      <span class="rotate-180 font-mono text-[0.55rem] uppercase tracking-[0.22em] text-parchment/75 [writing-mode:vertical-rl]">
+                        PATOLANDIA
+                      </span>
+                    </div>
+                    <div
+                      v-if="libroDestacado.portada_url && !portadaDestacadaError"
+                      class="book-front overflow-hidden bg-papel-alt"
+                    >
+                      <img
+                        :src="libroDestacado.portada_url"
+                        :alt="`Portada de ${libroDestacado.titulo}`"
+                        class="h-full w-full object-cover"
+                        @error="portadaDestacadaError = true"
+                      />
+                      <span
+                        class="pointer-events-none absolute inset-y-0 left-0 w-2.5 bg-black/20"
+                        aria-hidden="true"
+                      ></span>
+                    </div>
+                    <div
+                      v-else
+                      class="book-front flex flex-col justify-between p-5"
+                      :style="{ backgroundColor: estiloLibroDestacado.fondoHex }"
+                    >
+                      <div class="flex h-full flex-col justify-between border border-parchment/40 p-4">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="font-mono text-[0.5625rem] uppercase tracking-[0.14em] text-parchment/85">
+                            {{ libroDestacado.categoria }}
+                          </span>
+                          <span class="h-[1px] flex-1 bg-parchment/30"></span>
+                        </div>
+
+                        <div class="my-auto text-center">
+                          <p class="font-serif text-2xl font-medium leading-[1.15] text-superficie" style="text-wrap: balance;">
+                            {{ libroDestacado.titulo }}
+                          </p>
+                          <div class="mx-auto mt-3 flex items-center justify-center gap-2" aria-hidden="true">
+                            <span class="h-[1px] w-6 bg-parchment/50"></span>
+                            <span class="h-1 w-1 rotate-45 bg-parchment"></span>
+                            <span class="h-[1px] w-6 bg-parchment/50"></span>
+                          </div>
+                        </div>
+
+                        <div class="border-t border-parchment/30 pt-2.5 text-center">
+                          <p class="font-serif text-xs italic text-parchment">
+                            {{ libroDestacado.autor }}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </button>
+
+                <!-- Placeholder elegante mientras carga el catálogo -->
+                <div
+                  v-else
+                  class="flex h-[318px] w-[216px] items-center justify-center border border-borde bg-papel-alt"
+                >
+                  <BookOpen class="h-8 w-8 text-mist" :stroke-width="1.5" aria-hidden="true" />
+                </div>
+
+                <!-- Ficha rápida del libro destacado -->
+                <div
+                  v-if="libroDestacado"
+                  class="mt-7 flex w-full items-center justify-between gap-4 border-t border-borde pt-4"
+                >
+                  <div class="min-w-0">
+                    <p class="truncate font-serif text-lg font-semibold text-espresso">
+                      {{ libroDestacado.titulo }}
+                    </p>
+                    <p class="truncate text-xs text-mist">{{ libroDestacado.autor }}</p>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-3">
+                    <span class="font-mono text-sm font-semibold text-midnight">
+                      {{ formatearBs(libroDestacado.precio_venta) }}
+                    </span>
+                    <button
+                      type="button"
+                      class="inline-flex items-center gap-1 rounded-[4px] border border-borde-fuerte bg-superficie px-2.5 py-1.5 text-xs font-medium text-espresso transition-colors hover:border-midnight hover:bg-papel-alt"
+                      @click="abrirDetalleLibro(libroDestacado)"
+                    >
+                      <span>Ficha</span>
+                      <ArrowUpRight class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <section role="search" aria-label="Búsqueda y filtros del catálogo" class="card-editorial p-4 sm:p-5">
-      <form class="space-y-4" @submit.prevent="buscar">
-        <div class="grid gap-3 md:grid-cols-12">
-          <div class="md:col-span-6">
-            <label for="filtro-q" class="label-editorial mb-1.5">
-              Buscar libro
-            </label>
-            <div class="relative">
-              <Search
-                class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-secundario"
-                :stroke-width="1.75"
-                aria-hidden="true"
-              />
-              <input
-                id="filtro-q"
-                v-model="catalogoStore.filtros.q"
-                name="q"
-                type="search"
-                enterkeyhint="search"
-                autocorrect="off"
-                autocapitalize="none"
-                spellcheck="false"
-                placeholder="Título, autor, ISBN o tema..."
-                class="input-editorial pl-9"
-              />
-            </div>
+    <!-- =====================================================================
+         BANDA OSCURA DE SALA DE LECTURA — ESTILO "LEDGER" (#111B2F)
+         ===================================================================== -->
+    <section id="sala-de-lectura" class="border-b border-borde-oscuro bg-midnight text-superficie">
+      <div class="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+        <div class="flex flex-col justify-between gap-6 border-b border-borde-oscuro pb-8 lg:flex-row lg:items-end">
+          <div class="max-w-2xl">
+            <p class="font-mono text-[0.6875rem] uppercase tracking-[0.16em] text-parchment">
+              SALA DE LECTURA SILENCIOSA · TARIFARIO VIGENTE
+            </p>
+            <h2 class="mt-2 font-serif text-3xl font-semibold tracking-tight text-superficie sm:text-4xl">
+              Espacio de estudio y consulta sin interrupciones
+            </h2>
           </div>
 
-          <div class="md:col-span-3">
-            <label for="filtro-categoria" class="label-editorial mb-1.5">
-              Categoría
-            </label>
-            <select
-              id="filtro-categoria"
-              v-model="catalogoStore.filtros.categoria"
-              name="categoria"
-              class="input-editorial px-3"
+          <div class="flex flex-wrap items-center gap-3">
+            <RouterLink
+              v-if="authStore.esPersonalOperativo"
+              to="/pases"
+              class="inline-flex items-center gap-2 rounded-[4px] bg-parchment px-4 py-2.5 text-sm font-semibold text-midnight transition-colors hover:bg-superficie"
             >
-              <option value="">Todas las categorías</option>
-              <option v-for="cat in catalogoStore.categorias" :key="cat" :value="cat">
-                {{ cat }}
-              </option>
-            </select>
+              <span>Emitir o validar pases</span>
+              <ArrowUpRight class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+            </RouterLink>
+            <RouterLink
+              v-else-if="!authStore.estaAutenticado"
+              to="/registro"
+              class="inline-flex items-center gap-2 rounded-[4px] bg-parchment px-4 py-2.5 text-sm font-semibold text-midnight transition-colors hover:bg-superficie"
+            >
+              <span>Registrarse y solicitar pase</span>
+              <ArrowUpRight class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+            </RouterLink>
+            <p
+              v-else
+              class="font-mono text-xs text-parchment/85"
+            >
+              Solicita tu pase en recepción presentando tu cuenta registrada.
+            </p>
+          </div>
+        </div>
+
+        <!-- Grilla arquitectónica Ledger con divisiones 1px rgba(205, 181, 142, 0.22) -->
+        <div class="grid divide-y divide-borde-oscuro border-b border-borde-oscuro md:grid-cols-3 md:divide-x md:divide-y-0">
+          <article
+            v-for="pase in listaPases"
+            :key="pase.clave"
+            class="flex flex-col justify-between py-7 md:px-7 md:first:pl-0 md:last:pr-0"
+          >
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-xs text-parchment/60">{{ pase.numero }}</span>
+                <span class="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-parchment/80">
+                  {{ pase.detalleCorto }}
+                </span>
+              </div>
+
+              <h3 class="mt-4 font-serif text-2xl font-semibold text-superficie">
+                {{ pase.label }}
+              </h3>
+
+              <p class="mt-2 text-sm leading-relaxed text-superficie/70">
+                {{ pase.descripcion }}
+              </p>
+            </div>
+
+            <div class="mt-6 flex items-baseline justify-between border-t border-borde-oscuro pt-4">
+              <span class="font-mono text-[0.6875rem] uppercase tracking-[0.1em] text-superficie/55">
+                Tarifa
+              </span>
+              <span class="font-mono text-2xl font-semibold text-parchment">
+                {{ formatearBs(pase.precio) }}
+              </span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         BARRA UNIFICADA DE BÚSQUEDA Y FILTROS (Sticky bajo el header)
+         ===================================================================== -->
+    <section
+      id="catalogo"
+      role="search"
+      aria-label="Búsqueda y filtros del catálogo"
+      class="sticky top-16 z-20 border-b border-borde bg-papel/95 backdrop-blur-sm"
+    >
+      <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
+        <!-- Fila superior: Búsqueda instantánea + contador + Limpiar condicional -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="relative min-w-[16rem] flex-1 max-w-xl">
+            <Search
+              class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mist"
+              :stroke-width="1.75"
+              aria-hidden="true"
+            />
+            <label for="filtro-q" class="sr-only">Buscar por título, autor o tema</label>
+            <input
+              id="filtro-q"
+              v-model="catalogoStore.filtros.q"
+              name="q"
+              type="search"
+              enterkeyhint="search"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              placeholder="Buscar por título, autor o tema..."
+              class="input-editorial pl-9 py-2"
+            />
           </div>
 
-          <div class="flex items-end gap-2 md:col-span-3">
-            <button type="submit" class="btn-primario flex-1">
-              Filtrar
-            </button>
+          <div class="flex items-center gap-4">
+            <span class="font-mono text-xs text-mist">
+              {{ catalogoStore.libros.length }} {{ catalogoStore.libros.length === 1 ? 'título' : 'títulos' }}
+            </span>
+
             <button
+              v-if="hayFiltrosActivos"
               type="button"
-              class="btn-secundario px-3"
+              class="inline-flex items-center gap-1.5 rounded-[4px] border border-borde-fuerte bg-superficie px-2.5 py-1.5 text-xs font-medium text-espresso transition-colors hover:border-espresso hover:bg-papel-alt"
               @click="restablecerFiltros"
             >
-              <RotateCcw class="h-4 w-4 text-secundario" :stroke-width="1.75" aria-hidden="true" />
+              <RotateCcw class="h-3.5 w-3.5 text-mist" :stroke-width="1.75" aria-hidden="true" />
               <span>Limpiar</span>
             </button>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-borde pt-3.5">
-          <div class="flex flex-wrap gap-1.5">
+        <!-- Fila inferior: Pills reactivos de categorías + 2 checkboxes compactos -->
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-borde pt-3">
+          <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por categoría">
             <button
               type="button"
-              class="rounded-md border px-3 py-1 text-xs font-medium transition-colors"
+              class="rounded-full border px-3 py-1 text-xs font-medium transition-colors"
               :class="
                 catalogoStore.filtros.categoria === ''
-                  ? 'border-biblioteca bg-biblioteca text-white'
-                  : 'border-borde bg-papel text-tinta hover:bg-hover'
+                  ? 'border-midnight bg-midnight text-superficie'
+                  : 'border-borde-fuerte bg-superficie text-espresso/85 hover:border-espresso hover:bg-papel-alt'
               "
               @click="seleccionarCategoria('')"
             >
@@ -140,11 +415,11 @@ function restablecerFiltros() {
               v-for="cat in catalogoStore.categorias"
               :key="cat"
               type="button"
-              class="rounded-md border px-3 py-1 text-xs font-medium transition-colors"
+              class="rounded-full border px-3 py-1 text-xs font-medium transition-colors"
               :class="
                 catalogoStore.filtros.categoria === cat
-                  ? 'border-biblioteca bg-biblioteca text-white'
-                  : 'border-borde bg-papel text-tinta hover:bg-hover'
+                  ? 'border-midnight bg-midnight text-superficie'
+                  : 'border-borde-fuerte bg-superficie text-espresso/85 hover:border-espresso hover:bg-papel-alt'
               "
               @click="seleccionarCategoria(cat)"
             >
@@ -152,172 +427,303 @@ function restablecerFiltros() {
             </button>
           </div>
 
-          <div class="flex flex-wrap items-center gap-4 text-sm text-tinta">
-            <label for="filtro-disponible-venta" class="inline-flex cursor-pointer items-center gap-2">
+          <div class="flex flex-wrap items-center gap-4 text-xs font-medium text-espresso">
+            <label for="filtro-disponible-venta" class="inline-flex cursor-pointer items-center gap-1.5">
               <input
                 id="filtro-disponible-venta"
                 v-model="catalogoStore.filtros.disponible_venta"
                 name="disponible_venta"
                 type="checkbox"
-                class="h-4 w-4 rounded border-borde"
-                @change="buscar"
+                class="h-3.5 w-3.5 rounded-[2px] border-borde-fuerte"
+                @change="aplicarFiltroInmediato"
               />
-              <span>Solo disponibles para venta</span>
+              <span>Disponible para compra</span>
             </label>
-            <label for="filtro-disponible-sala" class="inline-flex cursor-pointer items-center gap-2">
+            <label for="filtro-disponible-sala" class="inline-flex cursor-pointer items-center gap-1.5">
               <input
                 id="filtro-disponible-sala"
                 v-model="catalogoStore.filtros.disponible_sala"
                 name="disponible_sala"
                 type="checkbox"
-                class="h-4 w-4 rounded border-borde"
-                @change="buscar"
+                class="h-3.5 w-3.5 rounded-[2px] border-borde-fuerte"
+                @change="aplicarFiltroInmediato"
               />
-              <span>Solo disponibles en sala</span>
+              <span>Disponible en sala</span>
             </label>
           </div>
         </div>
-      </form>
+      </div>
     </section>
 
-    <div v-if="catalogoStore.cargando" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <!-- =====================================================================
+         GRILLA DE CATÁLOGO SIN CAJAS (Directamente sobre #F5EFE4)
+         ===================================================================== -->
+    <section class="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+      <!-- Skeleton de carga -->
       <div
-        v-for="n in 6"
-        :key="n"
-        class="card-editorial flex h-48 animate-pulse gap-4 p-4"
+        v-if="catalogoStore.cargando"
+        class="grid grid-cols-1 gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
       >
-        <div class="w-24 shrink-0 rounded-md bg-hover"></div>
-        <div class="flex-1 space-y-2.5 py-1">
-          <div class="h-3.5 w-20 rounded bg-hover"></div>
-          <div class="h-5 w-4/5 rounded bg-hover"></div>
-          <div class="h-3.5 w-1/2 rounded bg-papel"></div>
-          <div class="h-10 rounded bg-papel"></div>
+        <div v-for="n in 8" :key="n" class="animate-pulse space-y-4">
+          <div class="aspect-[2/3] w-full rounded-[2px] bg-papel-alt"></div>
+          <div class="space-y-2">
+            <div class="h-3 w-20 bg-papel-alt"></div>
+            <div class="h-5 w-4/5 bg-papel-alt"></div>
+            <div class="h-3.5 w-1/2 bg-papel-alt"></div>
+          </div>
         </div>
       </div>
-    </div>
 
-    <div
-      v-else-if="catalogoStore.error"
-      role="alert"
-      class="flex flex-col gap-3 rounded-lg border border-alerta-borde bg-alerta-fondo p-5 text-sm text-alerta sm:flex-row sm:items-center sm:justify-between"
-    >
-      <div class="flex items-start gap-2.5">
-        <AlertCircle class="mt-0.5 h-5 w-5 shrink-0 text-alerta" :stroke-width="1.75" aria-hidden="true" />
-        <div>
-          <p class="font-semibold">No se pudo cargar el catálogo</p>
-          <p class="mt-0.5 text-xs text-alerta/90 sm:text-sm">{{ catalogoStore.error }}</p>
+      <!-- Error -->
+      <div
+        v-else-if="catalogoStore.error"
+        role="alert"
+        class="flex flex-col justify-between gap-4 border border-alerta-borde bg-alerta-fondo p-6 text-sm text-alerta sm:flex-row sm:items-center"
+      >
+        <div class="flex items-start gap-3">
+          <AlertCircle class="mt-0.5 h-5 w-5 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+          <div>
+            <p class="font-semibold">No se pudo cargar el catálogo</p>
+            <p class="mt-0.5 text-xs sm:text-sm">{{ catalogoStore.error }}</p>
+          </div>
         </div>
+        <button
+          type="button"
+          class="btn-secundario shrink-0 border-alerta-borde text-xs text-alerta"
+          @click="aplicarFiltroInmediato"
+        >
+          <RotateCcw class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+          <span>Reintentar</span>
+        </button>
       </div>
-      <button
-        type="button"
-        class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-alerta-borde bg-superficie px-3.5 py-2 text-xs font-semibold text-alerta transition hover:bg-alerta-fondo"
-        @click="buscar"
+
+      <!-- Estado vacío -->
+      <div
+        v-else-if="catalogoStore.libros.length === 0"
+        class="border-y border-borde py-16 text-center"
       >
-        <RotateCcw class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
-        <span>Reintentar</span>
-      </button>
-    </div>
+        <BookOpen class="mx-auto h-7 w-7 text-mist" :stroke-width="1.5" aria-hidden="true" />
+        <p class="mt-4 font-serif text-2xl font-semibold text-espresso">
+          No encontramos títulos con esos criterios
+        </p>
+        <p class="mt-1 text-sm text-mist">
+          Prueba con otra palabra clave o explora todo el catálogo disponible.
+        </p>
+        <button
+          type="button"
+          class="btn-primario mt-6"
+          @click="restablecerFiltros"
+        >
+          Ver catálogo completo
+        </button>
+      </div>
 
-    <div
-      v-else-if="catalogoStore.libros.length === 0"
-      class="rounded-lg border border-dashed border-borde bg-superficie p-10 text-center"
-    >
-      <BookOpen class="mx-auto h-6 w-6 text-secundario" :stroke-width="1.75" aria-hidden="true" />
-      <p class="mt-3 font-serif text-lg font-semibold text-tinta">No se encontraron libros con los filtros seleccionados</p>
-      <p class="mt-1 text-sm text-secundario">Prueba con otro término de búsqueda o limpia los filtros activos.</p>
-      <button
-        type="button"
-        class="btn-primario mt-4"
-        @click="restablecerFiltros"
+      <!-- Grilla editorial limpia directamente sobre el papel -->
+      <div
+        v-else
+        class="grid grid-cols-1 gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
       >
-        Ver todo el catálogo
-      </button>
-    </div>
-
-    <div v-else class="space-y-3">
-      <p class="text-sm text-secundario">
-        Mostrando <strong class="font-semibold text-tinta tabular-nums">{{ catalogoStore.libros.length }}</strong> títulos
-      </p>
-
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <article
           v-for="libro in catalogoStore.libros"
           :key="libro.id"
-          class="card-editorial-interactiva group flex flex-col justify-between p-4 hover:bg-papel/50"
+          class="group flex flex-col"
         >
-          <div class="flex gap-4">
-            <RouterLink
-              :to="`/libros/${libro.id}`"
-              class="shrink-0 rounded-md"
-              :aria-label="`Ver detalle de ${libro.titulo}`"
-            >
-              <PortadaLibro
-                :titulo="libro.titulo"
-                :autor="libro.autor"
-                :categoria="libro.categoria"
-              />
-            </RouterLink>
+          <button
+            type="button"
+            class="block w-full text-left focus-visible:outline-midnight"
+            :aria-label="`Abrir ficha editorial de ${libro.titulo}`"
+            @click="abrirDetalleLibro(libro)"
+          >
+            <PortadaLibro
+              :titulo="libro.titulo"
+              :autor="libro.autor"
+              :categoria="libro.categoria"
+              :portada-url="libro.portada_url"
+              tamano="full"
+            />
+          </button>
 
-            <div class="flex min-w-0 flex-1 flex-col justify-between">
-              <div>
-                <div class="flex items-start justify-between gap-2">
-                  <span class="truncate text-[0.6875rem] font-semibold uppercase tracking-wider text-secundario">
-                    {{ libro.categoria }}
-                  </span>
-                  <span class="shrink-0 text-sm font-bold text-biblioteca tabular-nums">
-                    {{ formatearBs(libro.precio_venta) }}
-                  </span>
-                </div>
+          <div class="mt-4 flex flex-1 flex-col justify-between border-t border-borde pt-3.5">
+            <div>
+              <p class="font-mono text-[0.625rem] uppercase tracking-[0.12em] text-mist">
+                {{ libro.categoria }}
+              </p>
 
-                <h2 class="mt-1 font-serif text-base font-semibold leading-snug text-tinta">
-                  <RouterLink :to="`/libros/${libro.id}`" class="transition-colors hover:text-biblioteca">
-                    {{ libro.titulo }}
-                  </RouterLink>
-                </h2>
-                <p class="mt-0.5 truncate text-xs font-medium text-secundario">{{ libro.autor }}</p>
-                <p class="mt-0.5 font-mono text-[0.6875rem] text-secundario/85 tabular-nums">ISBN: {{ libro.isbn }}</p>
+              <h3 class="mt-1.5 font-serif text-xl font-semibold leading-snug text-espresso">
+                <button
+                  type="button"
+                  class="text-left transition-colors group-hover:text-leather"
+                  @click="abrirDetalleLibro(libro)"
+                >
+                  {{ libro.titulo }}
+                </button>
+              </h3>
 
-                <p v-if="libro.descripcion" class="mt-2 line-clamp-2 text-xs leading-relaxed text-secundario">
-                  {{ libro.descripcion }}
-                </p>
+              <p class="mt-1 text-xs font-medium text-mist">
+                {{ libro.autor }}
+              </p>
+            </div>
+
+            <div class="mt-4 flex items-center justify-between gap-2 pt-1">
+              <span class="font-mono text-sm font-semibold text-espresso">
+                {{ formatearBs(libro.precio_venta) }}
+              </span>
+
+              <div class="flex items-center gap-3 font-mono text-[0.6875rem]">
+                <span
+                  class="inline-flex items-center gap-1"
+                  :class="libro.stock_venta > 0 ? 'text-exito' : 'text-alerta'"
+                >
+                  <span
+                    class="h-1.5 w-1.5 rounded-full"
+                    :class="libro.stock_venta > 0 ? 'bg-exito' : 'bg-alerta'"
+                    aria-hidden="true"
+                  ></span>
+                  <span>Venta</span>
+                </span>
+
+                <span
+                  class="inline-flex items-center gap-1"
+                  :class="libro.stock_sala > 0 ? 'text-leather' : 'text-mist'"
+                >
+                  <span
+                    class="h-1.5 w-1.5 rounded-full"
+                    :class="libro.stock_sala > 0 ? 'bg-leather' : 'bg-mist/50'"
+                    aria-hidden="true"
+                  ></span>
+                  <span>Sala</span>
+                </span>
               </div>
             </div>
           </div>
-
-          <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-borde pt-3">
-            <div class="flex flex-wrap gap-1.5 text-xs">
-              <span
-                class="rounded-md border px-2 py-0.5 font-semibold tabular-nums"
-                :class="
-                  libro.stock_venta > 0
-                    ? 'border-exito-borde bg-exito-fondo text-exito'
-                    : 'border-alerta-borde bg-alerta-fondo text-alerta'
-                "
-              >
-                Venta: {{ libro.stock_venta }}
-              </span>
-              <span
-                class="rounded-md border px-2 py-0.5 font-semibold tabular-nums"
-                :class="
-                  libro.stock_sala > 0
-                    ? 'border-lectura-borde bg-lectura-fondo text-lectura'
-                    : 'border-borde bg-hover text-secundario'
-                "
-              >
-                Sala: {{ libro.stock_sala }}
-              </span>
-            </div>
-
-            <RouterLink
-              :to="`/libros/${libro.id}`"
-              class="inline-flex items-center gap-1 text-xs font-semibold text-biblioteca transition hover:text-biblioteca-hover"
-            >
-              <span>Ver detalle</span>
-              <ArrowRight class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
-            </RouterLink>
-          </div>
         </article>
       </div>
-    </div>
+    </section>
+
+    <!-- =====================================================================
+         DRAWER LATERAL EDITORIAL DE DETALLE DE LIBRO (ISBN + Sinopsis + Stock)
+         ===================================================================== -->
+    <dialog
+      ref="drawerDetalleRef"
+      closedby="any"
+      aria-labelledby="drawer-libro-titulo"
+      class="drawer-editorial no-print"
+      style="--drawer-max-w: 32rem"
+      @cancel="manejarCancelDialogo($event, drawerDetalleRef, limpiarDetalleLibro)"
+      @click="manejarClickBackdrop($event, drawerDetalleRef, limpiarDetalleLibro)"
+    >
+      <template v-if="libroDetalle">
+        <header class="flex shrink-0 items-center justify-between border-b border-borde bg-papel px-6 py-4">
+          <span class="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-mist">
+            Ficha del catálogo
+          </span>
+          <button
+            type="button"
+            class="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-borde-fuerte bg-superficie text-espresso transition-colors hover:bg-papel-alt"
+            aria-label="Cerrar ficha del libro"
+            @click="cerrarDetalleLibro"
+          >
+            <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          </button>
+        </header>
+
+        <div class="scroller-papel flex-1 space-y-6 overflow-y-auto p-6">
+          <div class="flex flex-col gap-5 sm:flex-row sm:items-start">
+            <PortadaLibro
+              :titulo="libroDetalle.titulo"
+              :autor="libroDetalle.autor"
+              :categoria="libroDetalle.categoria"
+              :portada-url="libroDetalle.portada_url"
+              tamano="md"
+              aria-hidden="true"
+            />
+            <div class="min-w-0 flex-1">
+              <p class="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-leather">
+                {{ libroDetalle.categoria }}
+              </p>
+              <h1
+                id="drawer-libro-titulo"
+                class="mt-1 font-serif text-2xl font-semibold leading-tight text-espresso"
+              >
+                {{ libroDetalle.titulo }}
+              </h1>
+              <p class="mt-1 text-sm font-medium text-mist">
+                {{ libroDetalle.autor }}
+              </p>
+              <p class="mt-3 font-mono text-xs text-espresso/75">
+                ISBN · {{ libroDetalle.isbn }}
+              </p>
+            </div>
+          </div>
+
+          <!-- Precio y disponibilidad -->
+          <div class="grid grid-cols-3 divide-x divide-borde border-y border-borde bg-papel py-4">
+            <div class="px-3 text-center">
+              <p class="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-mist">Precio</p>
+              <p class="mt-1 font-mono text-base font-semibold text-midnight">
+                {{ formatearBs(libroDetalle.precio_venta) }}
+              </p>
+            </div>
+            <div class="px-3 text-center">
+              <p class="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-mist">Compra</p>
+              <p
+                class="mt-1 font-mono text-sm font-semibold"
+                :class="libroDetalle.stock_venta > 0 ? 'text-exito' : 'text-alerta'"
+              >
+                {{ libroDetalle.stock_venta > 0 ? `${libroDetalle.stock_venta} disp.` : 'Agotado' }}
+              </p>
+            </div>
+            <div class="px-3 text-center">
+              <p class="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-mist">En sala</p>
+              <p
+                class="mt-1 font-mono text-sm font-semibold"
+                :class="libroDetalle.stock_sala > 0 ? 'text-leather' : 'text-mist'"
+              >
+                {{ libroDetalle.stock_sala > 0 ? `${libroDetalle.stock_sala} ejemp.` : 'No disp.' }}
+              </p>
+            </div>
+          </div>
+
+          <!-- Sinopsis -->
+          <div>
+            <h2 class="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-mist">
+              Sinopsis
+            </h2>
+            <p class="mt-2 whitespace-pre-line text-sm leading-relaxed text-espresso/90">
+              {{ libroDetalle.descripcion || 'Sin sinopsis registrada para esta edición.' }}
+            </p>
+          </div>
+
+          <!-- Nota de modalidades -->
+          <div class="border border-borde bg-papel p-4 text-xs leading-relaxed text-espresso/80">
+            <p class="font-semibold text-espresso">Cómo adquirir o consultar este título</p>
+            <p class="mt-1">
+              Los ejemplares para compra directa están disponibles en el mostrador de librería. Los ejemplares de sala pueden consultarse con un pase por hora ({{ formatearBs(TARIFAS_SALA.por_hora.precio) }}), por día ({{ formatearBs(TARIFAS_SALA.por_dia.precio) }}) o mensual ({{ formatearBs(TARIFAS_SALA.mensual.precio) }}).
+            </p>
+          </div>
+        </div>
+
+        <footer class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-borde bg-papel px-6 py-4">
+          <RouterLink
+            :to="`/libros/${libroDetalle.id}`"
+            class="btn-secundario text-xs"
+            @click="cerrarDetalleLibro"
+          >
+            <span>Abrir página completa</span>
+            <ArrowUpRight class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+          </RouterLink>
+
+          <RouterLink
+            v-if="authStore.esPersonalOperativo"
+            to="/pos"
+            class="btn-primario text-xs"
+            @click="cerrarDetalleLibro"
+          >
+            <ShoppingBag class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+            <span>Vender en POS</span>
+          </RouterLink>
+        </footer>
+      </template>
+    </dialog>
   </div>
 </template>

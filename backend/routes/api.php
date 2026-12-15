@@ -62,6 +62,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::middleware('rol:gerente')->group(function (): void {
         Route::apiResource('usuarios', UsuarioController::class)->whereNumber('usuario');
         Route::apiResource('turnos', TurnoController::class)->whereNumber('turno');
+        Route::get('/libros/buscar-portada', [LibroController::class, 'buscarPortada']);
         Route::apiResource('libros', LibroController::class)->whereNumber('libro');
 
         Route::prefix('reportes')->group(function (): void {

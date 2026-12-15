@@ -40,7 +40,10 @@ class IAController extends Controller
         $datos = $request->validated();
 
         return response()->json(
-            $this->iaService->chat($datos['mensaje'])
+            $this->iaService->chat(
+                $datos['mensaje'],
+                $datos['contexto'] ?? null
+            )
         );
     }
 }

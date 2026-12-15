@@ -27,6 +27,12 @@ class ChatRequest extends FormRequest
     {
         return [
             'mensaje' => ['required', 'string', 'min:1', 'max:1000'],
+            'contexto' => ['nullable', 'array'],
+            'contexto.ultimos_libro_ids' => ['nullable', 'array', 'max:12'],
+            'contexto.ultimos_libro_ids.*' => ['integer', 'min:1'],
+            'contexto.ultima_categoria' => ['nullable', 'string', 'max:120'],
+            'contexto.ultima_intencion' => ['nullable', 'string', 'max:60'],
+            'contexto.ultima_modalidad' => ['nullable', 'string', 'in:sala,venta'],
         ];
     }
 }

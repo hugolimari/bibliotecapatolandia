@@ -1,0 +1,72 @@
+/* =============================================================================
+   Biblioteca Patolandia — Sistema de Diseño "Nocturnal Library & Archival Paper"
+   ============================================================================= */
+
+:root {
+  color-scheme: light;
+
+  /* Paleta primaria (canales RGB para soporte nativo de opacidad en Tailwind) */
+  --color-midnight-rgb: 17 27 47;           /* #111B2F */
+  --color-midnight-elevated-rgb: 26 40 68;  /* #1A2844 */
+  --color-espresso-rgb: 42 27 21;           /* #2A1B15 */
+  --color-parchment-rgb: 205 181 142;       /* #CDB58E */
+  --color-leather-rgb: 96 58 42;            /* #603A2A */
+  --color-leather-hover-rgb: 75 44 31;      /* #4B2C1F */
+  --color-mist-rgb: 142 136 127;            /* #8E887F */
+
+  /* Superficies de papel de archivo */
+  --color-papel-rgb: 245 239 228;           /* #F5EFE4 */
+  --color-papel-alt-rgb: 236 228 213;       /* #ECE4D5 */
+  --color-superficie-rgb: 250 247 240;      /* #FAF7F0 */
+
+  /* Estados semánticos sobrios */
+  --color-exito-rgb: 46 90 68;              /* #2E5A44 */
+  --color-exito-fondo-rgb: 228 239 233;     /* #E4EFE9 */
+  --color-exito-borde-rgb: 186 213 199;     /* #BAD5C7 */
+
+  --color-advertencia-rgb: 138 90 43;       /* #8A5A2B */
+  --color-advertencia-fondo-rgb: 245 234 216; /* #F5EAD8 */
+  --color-advertencia-borde-rgb: 221 196 156; /* #DDC49C */
+
+  --color-peligro-rgb: 140 52 43;           /* #8C342B */
+  --color-peligro-hover-rgb: 115 41 34;     /* #732922 */
+  --color-peligro-fondo-rgb: 244 227 225;   /* #F4E3E1 */
+  --color-peligro-borde-rgb: 223 182 177;   /* #DFB6B1 */
+
+  /* Variables directas */
+  --color-midnight: #111B2F;
+  --color-midnight-elevated: #1A2844;
+  --color-espresso: #2A1B15;
+  --color-parchment: #CDB58E;
+  --color-leather: #603A2A;
+  --color-mist: #8E887F;
+
+  --color-papel: #F5EFE4;
+  --color-papel-alt: #ECE4D5;
+  --color-superficie: #FAF7F0;
+
+  /* Filetes arquitectónicos de 1px */
+  --color-hairline: rgba(42, 27, 21, 0.14);
+  --color-hairline-strong: rgba(42, 27, 21, 0.28);
+  --color-hairline-dark: rgba(205, 181, 142, 0.22);
+
+  /* Estados directos */
+  --color-exito: #2E5A44;
+  --color-exito-fondo: #E4EFE9;
+  --color-exito-borde: #BAD5C7;
+
+  --color-advertencia: #8A5A2B;
+  --color-advertencia-fondo: #F5EAD8;
+  --color-advertencia-borde: #DDC49C;
+
+  --color-peligro: #8C342B;
+  --color-peligro-hover: #732922;
+  --color-peligro-fondo: #F4E3E1;
+  --color-peligro-borde: #DFB6B1;
+
+  /* Scrollbar accesible (>= 3:1 sobre papel) */
+  --scrollbar-thumb: #8E887F;
+  --scrollbar-track: #ECE4D5;
+  --scrollbar-thumb-dark: rgba(205, 181, 142, 0.45);
+  --scrollbar-track-dark: #111B2F;
+}

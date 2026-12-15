@@ -1,134 +1,37 @@
 from __future__ import annotations
 
+from collections import Counter
 from decimal import Decimal
 import re
 from typing import Any
-import unicodedata
 
 import httpx
 
 from app.config import settings
 from app.db import fetch_all_dicts
+from app.services.chatbot_nlp import (
+    ChatContext,
+    ChatFilters,
+    SPANISH_STOPWORDS,
+    TRANSLATE_FROM,
+    TRANSLATE_TO,
+    classify_intent,
+    expand_keywords_for_sql,
+    extract_filters,
+    extract_keywords,
+    find_similar_books,
+    normalize_text,
+    rank_books_hybrid,
+    suggest_closest_term,
+)
 
-SPANISH_STOPWORDS = {
-    "a",
-    "al",
-    "algo",
-    "algun",
-    "alguna",
-    "algunas",
-    "alguno",
-    "algunos",
-    "buenas",
-    "buenos",
-    "busco",
-    "como",
-    "con",
-    "cual",
-    "cuales",
-    "cuanto",
-    "cuesta",
-    "cuestan",
-    "de",
-    "del",
-    "dia",
-    "dias",
-    "disponible",
-    "disponibles",
-    "el",
-    "ella",
-    "ellas",
-    "ellos",
-    "en",
-    "es",
-    "esa",
-    "esas",
-    "ese",
-    "esos",
-    "esta",
-    "estan",
-    "estas",
-    "este",
-    "estos",
-    "hay",
-    "hola",
-    "hora",
-    "horas",
-    "la",
-    "las",
-    "leer",
-    "libro",
-    "libros",
-    "lo",
-    "los",
-    "me",
-    "mensual",
-    "necesito",
-    "noches",
-    "o",
-    "para",
-    "pase",
-    "pases",
-    "por",
-    "precio",
-    "precios",
-    "puede",
-    "pueden",
-    "que",
-    "quiero",
-    "recomendar",
-    "recomiendas",
-    "recomiendan",
-    "sala",
-    "se",
-    "sobre",
-    "son",
-    "su",
-    "sus",
-    "tardes",
-    "tarifa",
-    "tarifas",
-    "tiene",
-    "tienen",
-    "tienes",
-    "un",
-    "una",
-    "unas",
-    "uno",
-    "unos",
-    "vale",
-    "venta",
-    "y",
-}
-
-SHORT_ALLOWED_TOKENS = {"ia", "ml", "qr", "js", "go"}
-
-TRANSLATE_FROM = "áéíóúüñ"
-TRANSLATE_TO = "aeiouun"
-
-
-def _normalize_text(text: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", text.lower())
-    without_accents = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
-    return without_accents
-
-
-def extract_keywords(mensaje: str) -> list[str]:
-    """Extrae palabras clave normalizadas (sin tildes ni stopwords) desde el mensaje."""
-    normalized = _normalize_text(mensaje)
-    raw_tokens = re.findall(r"[a-z0-9]+", normalized)
-
-    keywords: list[str] = []
-    seen: set[str] = set()
-    for token in raw_tokens:
-        if token in SPANISH_STOPWORDS:
-            continue
-        if len(token) < 3 and token not in SHORT_ALLOWED_TOKENS:
-            continue
-        if token not in seen:
-            seen.add(token)
-            keywords.append(token)
-    return keywords[:8]
+__all__ = [
+    "SPANISH_STOPWORDS",
+    "answer_chat",
+    "build_deterministic_fallback",
+    "extract_keywords",
+    "search_books",
+]
 
 
 def _format_money(value: Any) -> str:
@@ -138,77 +41,11 @@ def _format_money(value: Any) -> str:
         return "0.00"
 
 
-def search_books(mensaje: str) -> tuple[list[dict[str, Any]], list[str]]:
-    """Consulta en PostgreSQL los libros coincidentes mediante ILIKE parametrizado."""
-    keywords = extract_keywords(mensaje)
-    normalized_msg = _normalize_text(mensaje)
-    tokens_msg = set(re.findall(r"[a-z0-9]+", normalized_msg))
-    priorizar_sala = "sala" in tokens_msg
-    priorizar_venta = "venta" in tokens_msg or "comprar" in tokens_msg
-
-    if not keywords:
-        if priorizar_sala and not priorizar_venta:
-            where_fallback = "stock_sala > 0"
-            order_fallback = "stock_sala DESC, id ASC"
-        elif priorizar_venta and not priorizar_sala:
-            where_fallback = "stock_venta > 0"
-            order_fallback = "stock_venta DESC, id ASC"
-        else:
-            where_fallback = "stock_venta > 0 OR stock_sala > 0"
-            order_fallback = "(stock_venta + stock_sala) DESC, id ASC"
-
-        rows = fetch_all_dicts(
-            f"""
-            SELECT id, titulo, autor, categoria, descripcion, precio_venta, stock_venta, stock_sala
-            FROM libros
-            WHERE {where_fallback}
-            ORDER BY {order_fallback}
-            LIMIT 5
-            """
-        )
-        return rows, keywords
-
-    searchable_expr = (
-        f"TRANSLATE(LOWER(COALESCE(titulo, '') || ' ' || COALESCE(autor, '') || ' ' || "
-        f"COALESCE(categoria, '') || ' ' || COALESCE(descripcion, '')), '{TRANSLATE_FROM}', '{TRANSLATE_TO}')"
-    )
-
-    where_clauses = [f"{searchable_expr} ILIKE %s" for _ in keywords]
-    score_clauses = [f"CASE WHEN {searchable_expr} ILIKE %s THEN 1 ELSE 0 END" for _ in keywords]
-
-    patterns = [f"%{kw}%" for kw in keywords]
-    params = tuple(patterns + patterns)
-
-    if priorizar_sala and not priorizar_venta:
-        disponibilidad_order = "CASE WHEN stock_sala > 0 THEN 0 ELSE 1 END ASC"
-    elif priorizar_venta and not priorizar_sala:
-        disponibilidad_order = "CASE WHEN stock_venta > 0 THEN 0 ELSE 1 END ASC"
-    else:
-        disponibilidad_order = "CASE WHEN stock_venta > 0 OR stock_sala > 0 THEN 0 ELSE 1 END ASC"
-
-    sql = f"""
-        SELECT
-            id,
-            titulo,
-            autor,
-            categoria,
-            descripcion,
-            precio_venta,
-            stock_venta,
-            stock_sala,
-            ({' + '.join(score_clauses)}) AS match_score
-        FROM libros
-        WHERE {' OR '.join(where_clauses)}
-        ORDER BY
-            match_score DESC,
-            {disponibilidad_order},
-            (stock_venta + stock_sala) DESC,
-            titulo ASC
-        LIMIT 8
-    """
-
-    rows = fetch_all_dicts(sql, params)
-    return rows, keywords
+def _to_decimal(value: Any) -> Decimal:
+    try:
+        return Decimal(str(value))
+    except Exception:
+        return Decimal("0.00")
 
 
 def _serialize_book(row: dict[str, Any]) -> dict[str, Any]:
@@ -234,16 +71,562 @@ def _resolve_tarifas(tarifas_input: dict[str, Any] | None) -> dict[str, str]:
     }
 
 
+def _searchable_sql_expr() -> str:
+    return (
+        f"TRANSLATE(LOWER(COALESCE(titulo, '') || ' ' || COALESCE(autor, '') || ' ' || "
+        f"COALESCE(categoria, '') || ' ' || COALESCE(descripcion, '')), "
+        f"'{TRANSLATE_FROM}', '{TRANSLATE_TO}')"
+    )
+
+
+def _query_books_ilike(
+    keywords: list[str],
+    filters: ChatFilters,
+    limit: int = 24,
+) -> list[dict[str, Any]]:
+    """Consulta principal parametrizada en PostgreSQL usando ILIKE + sinónimos."""
+    primary_terms, expanded_terms = expand_keywords_for_sql(keywords)
+    all_terms = primary_terms + expanded_terms
+    if not all_terms:
+        return []
+
+    searchable = _searchable_sql_expr()
+    where_clauses = [f"{searchable} ILIKE %s" for _ in all_terms]
+    score_clauses = [
+        f"CASE WHEN {searchable} ILIKE %s THEN {2 if term in primary_terms else 1} ELSE 0 END"
+        for term in all_terms
+    ]
+
+    patterns = [f"%{term}%" for term in all_terms]
+    params = tuple(patterns + patterns)
+
+    if filters.solo_sala and not filters.solo_venta:
+        disponibilidad_order = "CASE WHEN stock_sala > 0 THEN 0 ELSE 1 END ASC"
+    elif filters.solo_venta and not filters.solo_sala:
+        disponibilidad_order = "CASE WHEN stock_venta > 0 THEN 0 ELSE 1 END ASC"
+    else:
+        disponibilidad_order = "CASE WHEN stock_venta > 0 OR stock_sala > 0 THEN 0 ELSE 1 END ASC"
+
+    sql = f"""
+        SELECT
+            id,
+            isbn,
+            titulo,
+            autor,
+            categoria,
+            descripcion,
+            precio_venta,
+            stock_venta,
+            stock_sala,
+            ({' + '.join(score_clauses)}) AS match_score
+        FROM libros
+        WHERE {' OR '.join(where_clauses)}
+        ORDER BY
+            match_score DESC,
+            {disponibilidad_order},
+            (stock_venta + stock_sala) DESC,
+            titulo ASC
+        LIMIT {int(limit)}
+    """
+    return fetch_all_dicts(sql, params)
+
+
+def _query_books_filtered(filters: ChatFilters, limit: int = 8) -> list[dict[str, Any]]:
+    """Consulta libros filtrados por disponibilidad y/o rango de precio cuando no hay keywords."""
+    conditions: list[str] = []
+    params: list[Any] = []
+
+    if filters.solo_sala and not filters.solo_venta:
+        conditions.append("stock_sala > 0")
+        default_order = "stock_sala DESC, id ASC"
+    elif filters.solo_venta and not filters.solo_sala:
+        conditions.append("stock_venta > 0")
+        default_order = "stock_venta DESC, id ASC"
+    else:
+        conditions.append("(stock_venta > 0 OR stock_sala > 0)")
+        default_order = "(stock_venta + stock_sala) DESC, id ASC"
+
+    if filters.precio_min is not None:
+        conditions.append("precio_venta >= %s")
+        params.append(filters.precio_min)
+    if filters.precio_max is not None:
+        conditions.append("precio_venta <= %s")
+        params.append(filters.precio_max)
+
+    if filters.orden_precio == "asc":
+        order_clause = "precio_venta ASC, id ASC"
+    elif filters.orden_precio == "desc":
+        order_clause = "precio_venta DESC, id ASC"
+    else:
+        order_clause = default_order
+
+    where_sql = " AND ".join(conditions)
+    sql = f"""
+        SELECT id, isbn, titulo, autor, categoria, descripcion, precio_venta, stock_venta, stock_sala
+        FROM libros
+        WHERE {where_sql}
+        ORDER BY {order_clause}
+        LIMIT {int(limit)}
+    """
+    return fetch_all_dicts(sql, tuple(params) if params else None)
+
+
+def _query_book_by_isbn(isbn_digits: str) -> list[dict[str, Any]]:
+    sql = """
+        SELECT id, isbn, titulo, autor, categoria, descripcion, precio_venta, stock_venta, stock_sala
+        FROM libros
+        WHERE REPLACE(LOWER(COALESCE(isbn, '')), '-', '') = %s
+        LIMIT 5
+    """
+    return fetch_all_dicts(sql, (isbn_digits.lower(),))
+
+
+def _load_full_catalog() -> list[dict[str, Any]]:
+    return fetch_all_dicts(
+        """
+        SELECT id, isbn, titulo, autor, categoria, descripcion, precio_venta, stock_venta, stock_sala
+        FROM libros
+        ORDER BY id ASC
+        """
+    )
+
+
+def _load_books_by_ids(book_ids: list[int]) -> list[dict[str, Any]]:
+    if not book_ids:
+        return []
+    placeholders = ", ".join(["%s"] * len(book_ids))
+    rows = fetch_all_dicts(
+        f"""
+        SELECT id, isbn, titulo, autor, categoria, descripcion, precio_venta, stock_venta, stock_sala
+        FROM libros
+        WHERE id IN ({placeholders})
+        """,
+        tuple(book_ids),
+    )
+    by_id = {int(r["id"]): r for r in rows}
+    return [by_id[bid] for bid in book_ids if bid in by_id]
+
+
+def _query_books_by_category(
+    categoria: str,
+    exclude_ids: list[int] | None = None,
+    filters: ChatFilters | None = None,
+    limit: int = 6,
+) -> list[dict[str, Any]]:
+    conditions = [
+        f"TRANSLATE(LOWER(categoria), '{TRANSLATE_FROM}', '{TRANSLATE_TO}') = %s"
+    ]
+    params: list[Any] = [normalize_text(categoria)]
+
+    if exclude_ids:
+        placeholders = ", ".join(["%s"] * len(exclude_ids))
+        conditions.append(f"id NOT IN ({placeholders})")
+        params.extend(exclude_ids)
+
+    if filters:
+        if filters.solo_sala and not filters.solo_venta:
+            conditions.append("stock_sala > 0")
+        elif filters.solo_venta and not filters.solo_sala:
+            conditions.append("stock_venta > 0")
+        if filters.precio_min is not None:
+            conditions.append("precio_venta >= %s")
+            params.append(filters.precio_min)
+        if filters.precio_max is not None:
+            conditions.append("precio_venta <= %s")
+            params.append(filters.precio_max)
+
+    order_clause = "(stock_venta + stock_sala) DESC, titulo ASC"
+    if filters and filters.orden_precio == "asc":
+        order_clause = "precio_venta ASC, titulo ASC"
+    elif filters and filters.orden_precio == "desc":
+        order_clause = "precio_venta DESC, titulo ASC"
+
+    sql = f"""
+        SELECT id, isbn, titulo, autor, categoria, descripcion, precio_venta, stock_venta, stock_sala
+        FROM libros
+        WHERE {' AND '.join(conditions)}
+        ORDER BY {order_clause}
+        LIMIT {int(limit)}
+    """
+    return fetch_all_dicts(sql, tuple(params))
+
+
+def _query_categories_summary() -> list[dict[str, Any]]:
+    return fetch_all_dicts(
+        """
+        SELECT
+            categoria,
+            COUNT(*) AS total_libros,
+            SUM(CASE WHEN stock_venta > 0 THEN 1 ELSE 0 END) AS disponibles_venta,
+            SUM(CASE WHEN stock_sala > 0 THEN 1 ELSE 0 END) AS disponibles_sala,
+            MIN(precio_venta) AS precio_min,
+            MAX(precio_venta) AS precio_max
+        FROM libros
+        GROUP BY categoria
+        ORDER BY total_libros DESC, categoria ASC
+        """
+    )
+
+
+def _query_bestsellers(
+    filters: ChatFilters,
+    keywords: list[str] | None = None,
+    exclude_ids: list[int] | None = None,
+    limit: int = 5,
+) -> list[dict[str, Any]]:
+    """Obtiene los libros más vendidos a partir del historial real en detalle_ventas."""
+    conditions: list[str] = []
+    params: list[Any] = []
+
+    if filters.solo_sala and not filters.solo_venta:
+        conditions.append("l.stock_sala > 0")
+    elif filters.solo_venta and not filters.solo_sala:
+        conditions.append("l.stock_venta > 0")
+    else:
+        conditions.append("(l.stock_venta > 0 OR l.stock_sala > 0)")
+
+    if filters.precio_min is not None:
+        conditions.append("l.precio_venta >= %s")
+        params.append(filters.precio_min)
+    if filters.precio_max is not None:
+        conditions.append("l.precio_venta <= %s")
+        params.append(filters.precio_max)
+
+    if exclude_ids:
+        placeholders = ", ".join(["%s"] * len(exclude_ids))
+        conditions.append(f"l.id NOT IN ({placeholders})")
+        params.extend(exclude_ids)
+
+    if keywords:
+        primary_terms, expanded_terms = expand_keywords_for_sql(keywords)
+        terms = primary_terms + expanded_terms
+        if terms:
+            searchable = (
+                f"TRANSLATE(LOWER(COALESCE(l.titulo, '') || ' ' || COALESCE(l.autor, '') || ' ' || "
+                f"COALESCE(l.categoria, '') || ' ' || COALESCE(l.descripcion, '')), "
+                f"'{TRANSLATE_FROM}', '{TRANSLATE_TO}')"
+            )
+            kw_or = " OR ".join(f"{searchable} ILIKE %s" for _ in terms)
+            conditions.append(f"({kw_or})")
+            params.extend(f"%{t}%" for t in terms)
+
+    where_sql = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    sql = f"""
+        SELECT
+            l.id,
+            l.isbn,
+            l.titulo,
+            l.autor,
+            l.categoria,
+            l.descripcion,
+            l.precio_venta,
+            l.stock_venta,
+            l.stock_sala,
+            COALESCE(SUM(dv.cantidad), 0) AS total_vendido
+        FROM libros l
+        LEFT JOIN detalle_ventas dv ON dv.libro_id = l.id
+        {where_sql}
+        GROUP BY l.id, l.isbn, l.titulo, l.autor, l.categoria, l.descripcion, l.precio_venta, l.stock_venta, l.stock_sala
+        ORDER BY total_vendido DESC, (l.stock_venta + l.stock_sala) DESC, l.titulo ASC
+        LIMIT {int(limit)}
+    """
+    return fetch_all_dicts(sql, tuple(params) if params else None)
+
+
+def _query_cooccurring_books(anchor_id: int) -> dict[int, int]:
+    """Calcula co-ocurrencia en ventas: qué otros libros se compran junto al libro ancla."""
+    try:
+        rows = fetch_all_dicts(
+            """
+            SELECT dv2.libro_id, COUNT(*) AS frecuencia
+            FROM detalle_ventas dv1
+            INNER JOIN detalle_ventas dv2
+                ON dv1.venta_id = dv2.venta_id
+               AND dv2.libro_id <> dv1.libro_id
+            WHERE dv1.libro_id = %s
+            GROUP BY dv2.libro_id
+            ORDER BY frecuencia DESC
+            LIMIT 15
+            """,
+            (anchor_id,),
+        )
+    except Exception:
+        return {}
+
+    return {int(r["libro_id"]): int(r["frecuencia"]) for r in rows if r.get("libro_id") is not None}
+
+
+def _apply_structured_filters(
+    books: list[dict[str, Any]],
+    filters: ChatFilters,
+) -> tuple[list[dict[str, Any]], str | None]:
+    """
+    Aplica filtros de precio, stock estricto y orden por precio.
+    Devuelve (libros_filtrados, nota_agotado_o_filtro).
+    """
+    if not books:
+        return [], None
+
+    working = list(books)
+    nota: str | None = None
+
+    # Filtro estricto de modalidad si el usuario especificó sala o compra
+    if filters.solo_sala and not filters.solo_venta:
+        in_sala = [b for b in working if int(b.get("stock_sala", 0)) > 0]
+        if in_sala:
+            working = in_sala
+        elif len(working) <= 2:
+            # Libro específico encontrado pero sin stock en sala
+            first = working[0]
+            nota = (
+                f"Encontré \"{first['titulo']}\", pero actualmente no tiene ejemplares disponibles en sala "
+                f"(cuenta con {int(first['stock_venta'])} unidad(es) para compra)."
+            )
+            return working, nota
+        else:
+            return [], "Ninguno de los títulos coincidentes tiene ejemplares disponibles en sala en este momento."
+
+    elif filters.solo_venta and not filters.solo_sala:
+        in_venta = [b for b in working if int(b.get("stock_venta", 0)) > 0]
+        if in_venta:
+            working = in_venta
+        elif len(working) <= 2:
+            first = working[0]
+            nota = (
+                f"Encontré \"{first['titulo']}\", pero actualmente está agotado para compra "
+                f"(tiene {int(first['stock_sala'])} ejemplar(es) disponibles para lectura en sala)."
+            )
+            return working, nota
+        else:
+            return [], "Ninguno de los títulos coincidentes tiene stock disponible para compra en este momento."
+
+    # Filtros de precio
+    if filters.precio_min is not None:
+        working = [b for b in working if _to_decimal(b.get("precio_venta")) >= filters.precio_min]
+    if filters.precio_max is not None:
+        working = [b for b in working if _to_decimal(b.get("precio_venta")) <= filters.precio_max]
+
+    if not working and (filters.precio_min is not None or filters.precio_max is not None):
+        rango_txt = _describe_price_filter(filters)
+        return [], f"Encontré títulos relacionados, pero ninguno entra en el presupuesto solicitado ({rango_txt})."
+
+    # Orden explícito por precio
+    if filters.orden_precio == "asc":
+        working.sort(key=lambda b: (_to_decimal(b.get("precio_venta")), str(b.get("titulo", ""))))
+    elif filters.orden_precio == "desc":
+        working.sort(key=lambda b: (-_to_decimal(b.get("precio_venta")), str(b.get("titulo", ""))))
+
+    return working, nota
+
+
+def _describe_price_filter(filters: ChatFilters) -> str:
+    if filters.precio_min is not None and filters.precio_max is not None:
+        return f"entre {_format_money(filters.precio_min)} y {_format_money(filters.precio_max)} Bs"
+    if filters.precio_max is not None:
+        return f"hasta {_format_money(filters.precio_max)} Bs"
+    if filters.precio_min is not None:
+        return f"desde {_format_money(filters.precio_min)} Bs"
+    return ""
+
+
+def search_books(mensaje: str) -> tuple[list[dict[str, Any]], list[str]]:
+    """
+    Interfaz compatible de búsqueda de catálogo (SQL parametrizado + ranking híbrido TF-IDF/fuzzy).
+    """
+    filters = extract_filters(mensaje)
+    keywords = extract_keywords(mensaje)
+    rows, _, _, _ = _search_catalog_detailed(mensaje, filters, keywords)
+    return rows, keywords
+
+
+def _search_catalog_detailed(
+    mensaje: str,
+    filters: ChatFilters,
+    keywords: list[str],
+    limit: int = 8,
+) -> tuple[list[dict[str, Any]], bool, str | None, list[str]]:
+    """
+    Ejecuta búsqueda híbrida de catálogo:
+    1) ISBN directo si aplica.
+    2) Si no hay keywords -> consulta SQL filtrada por disponibilidad/precio.
+    3) Consulta SQL ILIKE parametrizada; si devuelve filas -> re-ordena con TF-IDF + field boosting.
+    4) Si SQL ILIKE devuelve 0 filas -> carga catálogo y ejecuta TF-IDF (word + char_wb) + fuzzy matching.
+    Devuelve: (libros, usado_fuzzy, sugerencia_typo_o_nota, categorias_disponibles).
+    """
+    if filters.isbn:
+        rows = _query_book_by_isbn(filters.isbn)
+        filtered, nota = _apply_structured_filters(rows, filters)
+        return filtered[:limit], False, nota, []
+
+    if not keywords:
+        rows = _query_books_filtered(filters, limit=5 if filters.orden_precio is None and filters.precio_max is None else limit)
+        return rows[:limit], False, None, []
+
+    # Paso 1: SQL ILIKE parametrizado
+    sql_rows = _query_books_ilike(keywords, filters, limit=24)
+
+    if sql_rows:
+        # Re-ordenar candidatos con TF-IDF + ponderación de campos
+        scored = rank_books_hybrid(mensaje, sql_rows, keywords, min_score=0.0, limit=24)
+        ranked_books = [item.book for item in scored] if scored else sql_rows
+        filtered, nota = _apply_structured_filters(ranked_books, filters)
+        return filtered[:limit], False, nota, []
+
+    # Paso 2: Fallback inteligente con TF-IDF char_wb + difflib sobre catálogo (typos/raíces)
+    catalog = _load_full_catalog()
+    categorias = sorted({str(b.get("categoria", "")).strip() for b in catalog if b.get("categoria")})
+    if not catalog:
+        return [], False, None, []
+
+    scored_fuzzy = rank_books_hybrid(mensaje, catalog, keywords, min_score=0.20, limit=limit)
+    if scored_fuzzy:
+        fuzzy_books = [item.book for item in scored_fuzzy]
+        filtered, nota = _apply_structured_filters(fuzzy_books, filters)
+        if filtered:
+            return filtered[:limit], True, nota, categorias
+        return [], True, nota, categorias
+
+    closest = suggest_closest_term(keywords, catalog)
+    return [], False, closest, categorias
+
+
+def _format_tarifas_short(tarifas: dict[str, str]) -> str:
+    return (
+        f"Tarifas de sala de lectura: pase por hora {tarifas['por_hora']} Bs, "
+        f"pase por día {tarifas['por_dia']} Bs y suscripción mensual {tarifas['mensual']} Bs."
+    )
+
+
+def _format_tarifas_detailed(tarifas: dict[str, str], filters: ChatFilters) -> str:
+    partes: list[str] = []
+
+    if filters.horas_solicitadas is not None:
+        horas = filters.horas_solicitadas
+        total = _to_decimal(tarifas["por_hora"]) * Decimal(horas)
+        etiqueta = "hora" if horas == 1 else "horas"
+        partes.append(
+            f"Para {horas} {etiqueta} en sala de lectura, el costo es de {_format_money(total)} Bs "
+            f"(a {tarifas['por_hora']} Bs por hora)."
+        )
+        if total >= _to_decimal(tarifas["por_dia"]):
+            partes.append(
+                f"Consejo: el pase por día cuesta {tarifas['por_dia']} Bs y te da acceso hasta las 23:59, "
+                "por lo que te conviene más si planeas quedarte varias horas."
+            )
+    else:
+        partes.append("Tarifas vigentes de la sala de lectura:")
+        partes.append(f"- Pase por hora: {tarifas['por_hora']} Bs por cada hora contratada.")
+        partes.append(f"- Pase por día: {tarifas['por_dia']} Bs (acceso durante todo el día).")
+        partes.append(f"- Suscripción mensual: {tarifas['mensual']} Bs (vigente durante 30 días).")
+
+    partes.append(
+        "\nCondiciones de uso: los pases por hora permiten pausar el tiempo en salidas temporales y vencen a las 23:59 del día de emisión; "
+        "el pase diario también vence a las 23:59 y el mensual dura 30 días corridos desde su emisión."
+    )
+    return "\n".join(partes)
+
+
+def _format_single_book_detail(book: dict[str, Any], prefix: str = "") -> str:
+    titulo = str(book["titulo"])
+    autor = str(book["autor"])
+    precio = _format_money(book["precio_venta"])
+    stock_venta = int(book["stock_venta"])
+    stock_sala = int(book["stock_sala"])
+    categoria = str(book.get("categoria") or "").strip()
+    descripcion = str(book.get("descripcion") or "").strip()
+
+    disponibilidad_partes: list[str] = []
+    if stock_venta > 0:
+        disponibilidad_partes.append(f"{stock_venta} para compra")
+    else:
+        disponibilidad_partes.append("agotado para compra")
+    if stock_sala > 0:
+        disponibilidad_partes.append(f"{stock_sala} para lectura en sala")
+    else:
+        disponibilidad_partes.append("sin ejemplares en sala")
+
+    cat_txt = f" ({categoria})" if categoria else ""
+    base = (
+        f"{prefix}\"{titulo}\" de {autor}{cat_txt} tiene un precio de {precio} Bs. "
+        f"Disponibilidad actual: {', '.join(disponibilidad_partes)}."
+    )
+    if descripcion:
+        base += f"\n\nSinopsis: {descripcion}"
+    return base
+
+
+def _dominant_category(books: list[dict[str, Any]]) -> str | None:
+    cats = [str(b.get("categoria") or "").strip() for b in books if b.get("categoria")]
+    if not cats:
+        return None
+    most_common, count = Counter(cats).most_common(1)[0]
+    if count >= max(1, len(cats) // 2):
+        return most_common
+    return None
+
+
+def _build_dynamic_suggestions(
+    intent: str,
+    books: list[dict[str, Any]],
+    filters: ChatFilters,
+    categorias: list[str] | None = None,
+) -> list[str]:
+    if intent in ("saludo", "ayuda"):
+        return [
+            "Libros más vendidos",
+            "¿Qué categorías tienen?",
+            "Tarifas de sala de lectura",
+            "Libros de programación",
+        ]
+
+    if intent == "tarifas_y_pases":
+        return [
+            "Libros disponibles en sala",
+            "Libros más vendidos",
+            "¿Qué categorías tienen?",
+        ]
+
+    if intent == "listar_categorias" and categorias:
+        return [f"Libros de {cat}" for cat in categorias[:4]]
+
+    if not books:
+        if categorias:
+            return [f"Libros de {cat}" for cat in categorias[:3]] + ["Libros más vendidos"]
+        return [
+            "¿Qué categorías tienen?",
+            "Libros más vendidos",
+            "Libros disponibles en sala",
+        ]
+
+    if len(books) == 1:
+        titulo = str(books[0]["titulo"])
+        short_title = titulo.split(":")[0].split("(")[0].strip()
+        sugerencias = [f"Libros parecidos a {short_title}"]
+        if int(books[0].get("stock_sala", 0)) > 0:
+            sugerencias.append("Tarifas de sala de lectura")
+        cat = str(books[0].get("categoria") or "").strip()
+        if cat:
+            sugerencias.append(f"Más libros de {cat}")
+        return sugerencias[:3]
+
+    sugerencias = []
+    if filters.orden_precio != "asc":
+        sugerencias.append("¿Cuál es el más barato?")
+    if not filters.solo_sala:
+        sugerencias.append("Solo disponibles en sala")
+    if not filters.solo_venta:
+        sugerencias.append("Solo para comprar")
+    sugerencias.append("Háblame del primero")
+    return sugerencias[:4]
+
+
 def build_deterministic_fallback(
     libros: list[dict[str, Any]],
     tarifas: dict[str, str],
     had_keywords: bool,
 ) -> str:
-    """Construye una respuesta determinística útil en español sin depender de LLM externo."""
-    tarifas_texto = (
-        f"Tarifas de sala de lectura: pase por hora {tarifas['por_hora']} Bs, "
-        f"pase por día {tarifas['por_dia']} Bs y suscripción mensual {tarifas['mensual']} Bs."
-    )
+    """Construye una respuesta determinística compatible en español sin depender de LLM externo."""
+    tarifas_texto = _format_tarifas_short(tarifas)
 
     if not libros:
         if had_keywords:
@@ -253,19 +636,332 @@ def build_deterministic_fallback(
             )
         return f"Actualmente no hay ejemplares disponibles en inventario. {tarifas_texto}"
 
+    if len(libros) == 1:
+        return f"{_format_single_book_detail(libros[0])}\n\n{tarifas_texto}"
+
     encabezado = (
         "Estos son los libros del catálogo que coinciden con tu consulta:"
         if had_keywords
         else "Estos son algunos libros disponibles en nuestro catálogo:"
     )
-
     lineas = [
         f"- {libro['titulo']} ({libro['autor']}): {libro['precio_venta']} Bs | "
         f"Stock venta: {libro['stock_venta']} | Stock sala: {libro['stock_sala']}"
         for libro in libros
     ]
-
     return f"{encabezado}\n" + "\n".join(lineas) + f"\n\n{tarifas_texto}"
+
+
+def _build_catalog_response(
+    books: list[dict[str, Any]],
+    filters: ChatFilters,
+    tarifas: dict[str, str],
+    had_keywords: bool,
+    used_fuzzy: bool,
+    note_or_suggestion: str | None,
+    categorias: list[str],
+) -> str:
+    """Genera una respuesta natural en español basada en resultados reales sin repetir tablas crudas."""
+    if not books:
+        partes: list[str] = []
+        if note_or_suggestion and ("Ninguno" in note_or_suggestion or "presupuesto" in note_or_suggestion):
+            partes.append(note_or_suggestion)
+        else:
+            partes.append("No encontré títulos en el catálogo que coincidan exactamente con tu consulta.")
+            if note_or_suggestion:
+                partes.append(f"¿Quisiste buscar \"{note_or_suggestion}\"?")
+        if categorias:
+            partes.append(f"Categorías disponibles actualmente: {', '.join(categorias)}.")
+        if filters.pide_tarifas:
+            partes.append(_format_tarifas_short(tarifas))
+        return "\n\n".join(partes)
+
+    if len(books) == 1:
+        prefix = ""
+        if note_or_suggestion:
+            texto = note_or_suggestion
+        else:
+            if used_fuzzy:
+                prefix = "Encontré una coincidencia muy cercana: "
+            texto = _format_single_book_detail(books[0], prefix=prefix)
+        if filters.pide_tarifas:
+            texto += f"\n\n{_format_tarifas_short(tarifas)}"
+        return texto
+
+    # Múltiples libros: resumen conciso + destacado (las tarjetas del frontend muestran cada ítem)
+    precios = [_to_decimal(b["precio_venta"]) for b in books]
+    precio_min = _format_money(min(precios))
+    precio_max = _format_money(max(precios))
+    destacado = books[0]
+
+    partes = []
+    if note_or_suggestion:
+        partes.append(note_or_suggestion)
+    elif used_fuzzy:
+        partes.append(
+            f"No hubo coincidencia exacta, pero encontré {len(books)} títulos muy cercanos a tu búsqueda "
+            f"(entre {precio_min} Bs y {precio_max} Bs)."
+        )
+    elif filters.orden_precio == "asc":
+        partes.append(
+            f"Ordené {len(books)} opciones de menor a mayor precio: la más económica es "
+            f"\"{destacado['titulo']}\" ({destacado['autor']}) a {_format_money(destacado['precio_venta'])} Bs."
+        )
+    elif filters.orden_precio == "desc":
+        partes.append(
+            f"Ordené {len(books)} opciones de mayor a menor precio: encabeza "
+            f"\"{destacado['titulo']}\" ({destacado['autor']}) a {_format_money(destacado['precio_venta'])} Bs."
+        )
+    elif filters.solo_sala and not filters.solo_venta:
+        partes.append(
+            f"Encontré {len(books)} libros disponibles para lectura en sala "
+            f"(precios de compra entre {precio_min} Bs y {precio_max} Bs). "
+            f"Destaca \"{destacado['titulo']}\" de {destacado['autor']} ({int(destacado['stock_sala'])} en sala)."
+        )
+    elif filters.solo_venta and not filters.solo_sala:
+        partes.append(
+            f"Encontré {len(books)} libros disponibles para compra "
+            f"(entre {precio_min} Bs y {precio_max} Bs). "
+            f"Destaca \"{destacado['titulo']}\" de {destacado['autor']} a {_format_money(destacado['precio_venta'])} Bs."
+        )
+    elif filters.precio_min is not None or filters.precio_max is not None:
+        rango_txt = _describe_price_filter(filters)
+        partes.append(
+            f"Encontré {len(books)} libros {rango_txt}. "
+            f"Destaca \"{destacado['titulo']}\" de {destacado['autor']} a {_format_money(destacado['precio_venta'])} Bs."
+        )
+    elif had_keywords:
+        partes.append(
+            f"Encontré {len(books)} libros relacionados con tu búsqueda "
+            f"(precios entre {precio_min} Bs y {precio_max} Bs). "
+            f"La coincidencia principal es \"{destacado['titulo']}\" de {destacado['autor']} a {_format_money(destacado['precio_venta'])} Bs."
+        )
+    else:
+        partes.append(
+            f"Aquí tienes {len(books)} libros disponibles en nuestro catálogo "
+            f"(entre {precio_min} Bs y {precio_max} Bs)."
+        )
+
+    partes.append("Puedes hacer clic en cualquiera de las tarjetas de abajo para ver la ficha completa o pedirme el más barato, solo en sala o títulos similares.")
+
+    if filters.pide_tarifas:
+        partes.append(_format_tarifas_short(tarifas))
+
+    return "\n\n".join(partes)
+
+
+def _handle_seguimiento(
+    mensaje: str,
+    filters: ChatFilters,
+    context: ChatContext,
+    tarifas: dict[str, str],
+) -> tuple[str, list[dict[str, Any]], ChatContext, list[str]]:
+    """Resuelve preguntas de seguimiento multi-turno usando el contexto de la consulta anterior."""
+    prev_books = _load_books_by_ids(context.ultimos_libro_ids) if context.has_books else []
+
+    # 1. "Algo parecido al primero / a ese"
+    if filters.pide_similares and prev_books:
+        idx = filters.referencia_ordinal if filters.referencia_ordinal is not None else 0
+        if idx < 0:
+            idx = len(prev_books) - 1
+        anchor = prev_books[min(max(idx, 0), len(prev_books) - 1)]
+        catalog = _load_full_catalog()
+        cooc = _query_cooccurring_books(int(anchor["id"]))
+        similares = find_similar_books(anchor, catalog, cooc, limit=5)
+        filtered, _ = _apply_structured_filters(similares, filters)
+        similares = filtered or similares
+        if similares:
+            respuesta = (
+                f"Si te interesa \"{anchor['titulo']}\" ({anchor['autor']}), estos {len(similares)} títulos guardan "
+                "mayor afinidad temática y de compra en nuestro catálogo:"
+            )
+        else:
+            respuesta = f"No encontré otros títulos similares a \"{anchor['titulo']}\" en este momento."
+        new_ctx = ChatContext(
+            ultimos_libro_ids=[int(b["id"]) for b in similares],
+            ultima_categoria=_dominant_category(similares) or context.ultima_categoria,
+            ultima_intencion="similares",
+            ultima_modalidad="sala" if filters.solo_sala else ("venta" if filters.solo_venta else context.ultima_modalidad),
+        )
+        return respuesta, similares, new_ctx, _build_dynamic_suggestions("similares", similares, filters)
+
+    # 2. Referencia ordinal ("háblame del primero", "cuánto cuesta el segundo")
+    if filters.referencia_ordinal is not None and prev_books:
+        idx = filters.referencia_ordinal
+        if idx < 0:
+            idx = len(prev_books) - 1
+        if 0 <= idx < len(prev_books):
+            selected = prev_books[idx]
+            respuesta = _format_single_book_detail(selected)
+            if filters.pide_tarifas:
+                respuesta += f"\n\n{_format_tarifas_short(tarifas)}"
+            new_ctx = ChatContext(
+                ultimos_libro_ids=[int(selected["id"])],
+                ultima_categoria=str(selected.get("categoria") or "") or context.ultima_categoria,
+                ultima_intencion="seguimiento",
+                ultima_modalidad=context.ultima_modalidad,
+            )
+            return respuesta, [selected], new_ctx, _build_dynamic_suggestions("busqueda_catalogo", [selected], filters)
+
+    # 3. "Muéstrame otros / más opciones"
+    if filters.pide_otros:
+        if context.ultima_categoria:
+            otros = _query_books_by_category(
+                context.ultima_categoria,
+                exclude_ids=context.ultimos_libro_ids,
+                filters=filters,
+                limit=5,
+            )
+            if otros:
+                respuesta = f"Aquí tienes otras {len(otros)} opciones de la categoría {context.ultima_categoria}:"
+                new_ctx = ChatContext(
+                    ultimos_libro_ids=[int(b["id"]) for b in otros],
+                    ultima_categoria=context.ultima_categoria,
+                    ultima_intencion="seguimiento",
+                    ultima_modalidad="sala" if filters.solo_sala else ("venta" if filters.solo_venta else context.ultima_modalidad),
+                )
+                return respuesta, otros, new_ctx, _build_dynamic_suggestions("busqueda_catalogo", otros, filters)
+
+        otros = _query_bestsellers(filters, exclude_ids=context.ultimos_libro_ids, limit=5)
+        if otros:
+            respuesta = f"Te muestro otras {len(otros)} opciones destacadas del catálogo:"
+            new_ctx = ChatContext(
+                ultimos_libro_ids=[int(b["id"]) for b in otros],
+                ultima_categoria=_dominant_category(otros),
+                ultima_intencion="seguimiento",
+                ultima_modalidad=context.ultima_modalidad,
+            )
+            return respuesta, otros, new_ctx, _build_dynamic_suggestions("busqueda_catalogo", otros, filters)
+
+        return (
+            "Ya te mostré todas las opciones disponibles para esa consulta. ¿Quieres explorar otra categoría?",
+            [],
+            context,
+            ["¿Qué categorías tienen?", "Libros más vendidos", "Tarifas de sala de lectura"],
+        )
+
+    # 4. Refinamiento sobre los libros anteriores ("¿cuál es el más barato?", "solo en sala", "menos de 100 bs")
+    if prev_books:
+        filtered, nota = _apply_structured_filters(prev_books, filters)
+        if filters.orden_precio in ("asc", "desc") and filtered:
+            top = filtered[0]
+            etiqueta = "más económica" if filters.orden_precio == "asc" else "de mayor precio"
+            respuesta = _format_single_book_detail(
+                top,
+                prefix=f"De los títulos anteriores, esta es la opción {etiqueta}:\n",
+            )
+            if filters.pide_tarifas:
+                respuesta += f"\n\n{_format_tarifas_short(tarifas)}"
+            new_ctx = ChatContext(
+                ultimos_libro_ids=[int(b["id"]) for b in filtered],
+                ultima_categoria=_dominant_category(filtered) or context.ultima_categoria,
+                ultima_intencion="seguimiento",
+                ultima_modalidad="sala" if filters.solo_sala else ("venta" if filters.solo_venta else context.ultima_modalidad),
+            )
+            return respuesta, filtered[:5], new_ctx, _build_dynamic_suggestions("busqueda_catalogo", filtered[:5], filters)
+
+        respuesta = _build_catalog_response(
+            filtered[:6],
+            filters,
+            tarifas,
+            had_keywords=True,
+            used_fuzzy=False,
+            note_or_suggestion=nota,
+            categorias=[],
+        )
+        new_ctx = ChatContext(
+            ultimos_libro_ids=[int(b["id"]) for b in filtered[:6]],
+            ultima_categoria=_dominant_category(filtered) or context.ultima_categoria,
+            ultima_intencion="seguimiento",
+            ultima_modalidad="sala" if filters.solo_sala else ("venta" if filters.solo_venta else context.ultima_modalidad),
+        )
+        return respuesta, filtered[:6], new_ctx, _build_dynamic_suggestions("busqueda_catalogo", filtered[:6], filters)
+
+    # 5. Si solo tenía ultima_categoria, filtrar esa categoría
+    if context.ultima_categoria:
+        cat_books = _query_books_by_category(context.ultima_categoria, filters=filters, limit=6)
+        respuesta = _build_catalog_response(
+            cat_books,
+            filters,
+            tarifas,
+            had_keywords=True,
+            used_fuzzy=False,
+            note_or_suggestion=None,
+            categorias=[],
+        )
+        new_ctx = ChatContext(
+            ultimos_libro_ids=[int(b["id"]) for b in cat_books],
+            ultima_categoria=context.ultima_categoria,
+            ultima_intencion="seguimiento",
+            ultima_modalidad="sala" if filters.solo_sala else ("venta" if filters.solo_venta else context.ultima_modalidad),
+        )
+        return respuesta, cat_books, new_ctx, _build_dynamic_suggestions("busqueda_catalogo", cat_books, filters)
+
+    # Fallback seguro
+    rows = _query_books_filtered(filters, limit=5)
+    respuesta = _build_catalog_response(rows, filters, tarifas, False, False, None, [])
+    new_ctx = ChatContext(ultimos_libro_ids=[int(b["id"]) for b in rows], ultima_intencion="busqueda_catalogo")
+    return respuesta, rows, new_ctx, _build_dynamic_suggestions("busqueda_catalogo", rows, filters)
+
+
+def _handle_similares(
+    mensaje: str,
+    filters: ChatFilters,
+    keywords: list[str],
+    tarifas: dict[str, str],
+) -> tuple[str, list[dict[str, Any]], ChatContext, list[str]]:
+    """Busca un libro ancla y recomienda títulos similares por contenido TF-IDF + co-ocurrencia."""
+    catalog = _load_full_catalog()
+    if not catalog:
+        return (
+            "Actualmente no hay libros registrados en el catálogo para comparar.",
+            [],
+            ChatContext(ultima_intencion="similares"),
+            ["Tarifas de sala de lectura"],
+        )
+
+    matches = rank_books_hybrid(mensaje, catalog, keywords, min_score=0.16, limit=1)
+    if not matches:
+        categorias = sorted({str(b.get("categoria", "")).strip() for b in catalog if b.get("categoria")})
+        sug = suggest_closest_term(keywords, catalog)
+        msg = "No logré identificar el libro de referencia para buscar similares."
+        if sug:
+            msg += f" ¿Te referías a \"{sug}\"?"
+        return (
+            msg,
+            [],
+            ChatContext(ultima_intencion="similares"),
+            _build_dynamic_suggestions("busqueda_catalogo", [], filters, categorias),
+        )
+
+    anchor = matches[0].book
+    cooc = _query_cooccurring_books(int(anchor["id"]))
+    similares = find_similar_books(anchor, catalog, cooc, limit=5)
+    filtered, _ = _apply_structured_filters(similares, filters)
+    final_books = filtered or similares
+
+    if not final_books:
+        return (
+            f"Encontré \"{anchor['titulo']}\", pero no hay otros títulos similares disponibles en este momento.",
+            [anchor],
+            ChatContext(ultimos_libro_ids=[int(anchor["id"])], ultima_categoria=str(anchor.get("categoria") or ""), ultima_intencion="similares"),
+            ["Libros más vendidos", "¿Qué categorías tienen?"],
+        )
+
+    respuesta = (
+        f"Tomando como referencia \"{anchor['titulo']}\" de {anchor['autor']} ({anchor.get('categoria', 'Catálogo')}), "
+        f"te recomiendo estos {len(final_books)} títulos por afinidad temática e historial de lectores:"
+    )
+    if filters.pide_tarifas:
+        respuesta += f"\n\n{_format_tarifas_short(tarifas)}"
+
+    new_ctx = ChatContext(
+        ultimos_libro_ids=[int(b["id"]) for b in final_books],
+        ultima_categoria=_dominant_category(final_books) or str(anchor.get("categoria") or ""),
+        ultima_intencion="similares",
+        ultima_modalidad="sala" if filters.solo_sala else ("venta" if filters.solo_venta else None),
+    )
+    return respuesta, final_books, new_ctx, _build_dynamic_suggestions("similares", final_books, filters)
 
 
 def _build_system_prompt(libros: list[dict[str, Any]], tarifas: dict[str, str]) -> str:
@@ -318,7 +1014,6 @@ def _call_llm(mensaje: str, system_prompt: str) -> str | None:
                 text = data["choices"][0]["message"]["content"]
                 return str(text).strip() or None
 
-            # Proveedor Gemini por defecto
             url = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
                 f"{settings.llm_model}:generateContent?key={api_key}"
@@ -344,22 +1039,140 @@ def _call_llm(mensaje: str, system_prompt: str) -> str | None:
     return None
 
 
-def answer_chat(mensaje: str, tarifas_input: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Ejecuta búsqueda SQL real, intenta LLM con timeout <= 8s y aplica fallback determinístico."""
-    raw_books, keywords = search_books(mensaje)
-    libros_recomendados = [_serialize_book(row) for row in raw_books]
+def answer_chat(
+    mensaje: str,
+    tarifas_input: dict[str, Any] | None = None,
+    contexto_input: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """
+    Motor conversacional local (NLP + scikit-learn + SQL de solo lectura):
+    - Clasifica intención y extrae filtros estructurados (precio, stock, ISBN, modalidad, horas).
+    - Soporta seguimiento multi-turno usando contexto opcional.
+    - Ejecuta búsqueda híbrida SQL + TF-IDF (word + char_wb) + fuzzy matching y recomendaciones por ventas reales.
+    - Si LLM_API_KEY está configurada, puede enriquecer la redacción con timeout <= 8s y fallback determinístico.
+    """
     tarifas = _resolve_tarifas(tarifas_input)
+    context = ChatContext.from_dict(contexto_input)
+    filters = extract_filters(mensaje)
+    keywords = extract_keywords(mensaje)
+    intent, _ = classify_intent(mensaje, filters, keywords, context)
 
-    system_prompt = _build_system_prompt(libros_recomendados, tarifas)
-    llm_respuesta = _call_llm(mensaje, system_prompt)
+    raw_books: list[dict[str, Any]] = []
+    deterministic_answer: str
+    new_context = ChatContext(ultima_intencion=intent)
+    sugerencias: list[str] = []
 
-    respuesta = llm_respuesta or build_deterministic_fallback(
-        libros_recomendados,
-        tarifas,
-        had_keywords=len(keywords) > 0,
-    )
+    if intent == "saludo":
+        deterministic_answer = (
+            "¡Hola! Bienvenido a Biblioteca Patolandia. "
+            "Puedo ayudarte a buscar libros por título, autor, categoría o presupuesto, consultar stock para compra o sala, "
+            "recomendar los más vendidos o títulos similares, e informarte sobre las tarifas de sala de lectura."
+        )
+        sugerencias = _build_dynamic_suggestions("saludo", [], filters)
+
+    elif intent == "ayuda":
+        deterministic_answer = (
+            "Puedo responder consultas reales del catálogo y la sala de lectura sin esperas. Por ejemplo:\n"
+            "- Buscar por tema, autor o ISBN (ej. \"libros de programación\", \"Gabriel García Márquez\").\n"
+            "- Filtrar por presupuesto o disponibilidad (ej. \"novelas de menos de 100 Bs en sala\").\n"
+            "- Recomendar los más vendidos o libros parecidos a uno que te haya gustado.\n"
+            "- Informar tarifas y reglas de los pases de sala (por hora, diario y mensual).\n"
+            "- Responder preguntas de seguimiento como \"¿cuál es el más barato?\" o \"háblame del primero\"."
+        )
+        sugerencias = _build_dynamic_suggestions("ayuda", [], filters)
+
+    elif intent == "tarifas_y_pases":
+        deterministic_answer = _format_tarifas_detailed(tarifas, filters)
+        sugerencias = _build_dynamic_suggestions("tarifas_y_pases", [], filters)
+
+    elif intent == "listar_categorias":
+        summary = _query_categories_summary()
+        categorias = [str(r["categoria"]) for r in summary if r.get("categoria")]
+        if summary:
+            lineas = [
+                f"- {r['categoria']}: {int(r['total_libros'])} títulos "
+                f"(desde {_format_money(r['precio_min'])} Bs)"
+                for r in summary
+            ]
+            deterministic_answer = (
+                "Estas son las categorías disponibles actualmente en nuestro catálogo:\n"
+                + "\n".join(lineas)
+                + "\n\nElige una categoría o pregúntame por un tema, autor o presupuesto."
+            )
+        else:
+            deterministic_answer = "Actualmente no hay categorías registradas en el catálogo."
+        sugerencias = _build_dynamic_suggestions("listar_categorias", [], filters, categorias)
+
+    elif intent == "mas_vendidos":
+        raw_books = _query_bestsellers(filters, keywords=keywords, limit=5)
+        if raw_books:
+            top = raw_books[0]
+            vendidos_top = int(top.get("total_vendido") or 0)
+            sufijo_tema = f" en tu búsqueda" if keywords else ""
+            if vendidos_top > 0:
+                deterministic_answer = (
+                    f"Según nuestro historial real de ventas, estos son los {len(raw_books)} libros más vendidos{sufijo_tema}. "
+                    f"Encabeza \"{top['titulo']}\" de {top['autor']} ({_format_money(top['precio_venta'])} Bs, {vendidos_top} unidades vendidas)."
+                )
+            else:
+                deterministic_answer = (
+                    f"Te recomiendo estos {len(raw_books)} títulos destacados disponibles en nuestro catálogo. "
+                    f"Encabeza \"{top['titulo']}\" de {top['autor']} a {_format_money(top['precio_venta'])} Bs."
+                )
+            if filters.pide_tarifas:
+                deterministic_answer += f"\n\n{_format_tarifas_short(tarifas)}"
+        else:
+            deterministic_answer = "No encontré libros disponibles con esos criterios en este momento."
+        new_context = ChatContext(
+            ultimos_libro_ids=[int(b["id"]) for b in raw_books],
+            ultima_categoria=_dominant_category(raw_books),
+            ultima_intencion="mas_vendidos",
+            ultima_modalidad="sala" if filters.solo_sala else ("venta" if filters.solo_venta else None),
+        )
+        sugerencias = _build_dynamic_suggestions("mas_vendidos", raw_books, filters)
+
+    elif intent == "similares":
+        deterministic_answer, raw_books, new_context, sugerencias = _handle_similares(
+            mensaje, filters, keywords, tarifas
+        )
+
+    elif intent == "seguimiento":
+        deterministic_answer, raw_books, new_context, sugerencias = _handle_seguimiento(
+            mensaje, filters, context, tarifas
+        )
+
+    else:
+        raw_books, used_fuzzy, note_or_suggestion, categorias = _search_catalog_detailed(
+            mensaje, filters, keywords, limit=8
+        )
+        deterministic_answer = _build_catalog_response(
+            raw_books,
+            filters,
+            tarifas,
+            had_keywords=len(keywords) > 0,
+            used_fuzzy=used_fuzzy,
+            note_or_suggestion=note_or_suggestion,
+            categorias=categorias,
+        )
+        new_context = ChatContext(
+            ultimos_libro_ids=[int(b["id"]) for b in raw_books],
+            ultima_categoria=_dominant_category(raw_books),
+            ultima_intencion="busqueda_catalogo",
+            ultima_modalidad="sala" if filters.solo_sala else ("venta" if filters.solo_venta else None),
+        )
+        sugerencias = _build_dynamic_suggestions("busqueda_catalogo", raw_books, filters, categorias)
+
+    libros_recomendados = [_serialize_book(row) for row in raw_books]
+
+    # Solo intenta LLM externo si hay API key configurada; si no o falla, usa respuesta determinística local
+    llm_respuesta: str | None = None
+    if settings.llm_api_key.strip():
+        system_prompt = _build_system_prompt(libros_recomendados, tarifas)
+        llm_respuesta = _call_llm(mensaje, system_prompt)
 
     return {
-        "respuesta": respuesta,
+        "respuesta": llm_respuesta or deterministic_answer,
         "libros_recomendados": libros_recomendados,
+        "sugerencias": sugerencias,
+        "contexto": new_context.to_dict(),
     }

@@ -17,6 +17,7 @@ class Libro extends Model
         'autor',
         'categoria',
         'descripcion',
+        'portada_url',
         'precio_venta',
         'stock_venta',
         'stock_sala',
