@@ -68,6 +68,8 @@ SPANISH_STOPWORDS = {
     "cuantas",
     "cuanto",
     "cuantos",
+    "cuarta",
+    "cuarto",
     "cuesta",
     "cuestan",
     "dame",
@@ -76,6 +78,8 @@ SPANISH_STOPWORDS = {
     "deberia",
     "del",
     "desde",
+    "detalle",
+    "detalles",
     "dia",
     "diario",
     "dias",
@@ -191,6 +195,8 @@ SPANISH_STOPWORDS = {
     "queda",
     "quedan",
     "quiero",
+    "quinta",
+    "quinto",
     "recomendacion",
     "recomendaciones",
     "recomendar",
@@ -200,6 +206,7 @@ SPANISH_STOPWORDS = {
     "recomiendan",
     "recomiendas",
     "recomienden",
+    "resumen",
     "sala",
     "saludos",
     "se",
@@ -211,6 +218,7 @@ SPANISH_STOPWORDS = {
     "similar",
     "similares",
     "sin",
+    "sinopsis",
     "sobre",
     "solo",
     "solamente",
@@ -248,6 +256,7 @@ SPANISH_STOPWORDS = {
     "todo",
     "todos",
     "top",
+    "ultima",
     "ultimo",
     "un",
     "una",
@@ -547,10 +556,16 @@ def extract_filters(mensaje: str) -> ChatFilters:
         if min_match:
             filters.precio_min = _parse_decimal(min_match.group(1))
 
-    # Orden por precio
-    if re.search(r"\b(mas\s+barat\w*|barat\w*|economic\w*|menor\s+precio|accesibl\w*)\b", norm):
+    # Orden por precio (evita falsos positivos como "Carl", "Carlos", "carrera" y contempla negaciones)
+    if re.search(
+        r"\b(mas\s+barat[oa]s?|barat[oa]s?|baratisim[oa]s?|economic[oa]s?|menor\s+precio|accesibles?|(?:no\s+(?:quiero|busco|sean|tan|muy)?\s*(?:libros?\s+)?|sin\s+(?:libros?\s+)?)car[oa]s?)\b",
+        norm,
+    ):
         filters.orden_precio = "asc"
-    elif re.search(r"\b(mas\s+car\w*|car\w*|mayor\s+precio|premium)\b", norm):
+    elif re.search(
+        r"\b((?:el\s+|la\s+|los\s+|las\s+)?mas\s+car[oa]s?|car[oa]s?|carisim[oa]s?|mayor\s+precio|mas\s+costos[oa]s?|costos[oa]s?|premium)\b",
+        norm,
+    ):
         filters.orden_precio = "desc"
 
     # Modalidad sala vs compra/venta
@@ -708,9 +723,9 @@ def classify_intent(
             return "seguimiento", 0.95
         return "similares", 0.95
 
-    # 3. Seguimiento multi-turno si existe contexto previo y el mensaje refiere a resultados anteriores
+    # 3. Seguimiento multi-turno si existe contexto previo y no introduce un tema/autor nuevo
     if context.has_any:
-        has_context_pronoun = (
+        has_context_pronoun = not keywords and (
             filters.referencia_ordinal is not None
             or filters.pide_otros
             or bool(tokens & {"esos", "esas", "estos", "estas", "ese", "esa", "este", "esta", "alguno", "alguna"})

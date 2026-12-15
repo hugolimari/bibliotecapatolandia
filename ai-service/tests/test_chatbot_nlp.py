@@ -327,3 +327,99 @@ def test_chat_seguimiento_multiturno_con_contexto(monkeypatch: pytest.MonkeyPatc
     assert res_sala.status_code == 200
     ids_sala = [b["id"] for b in res_sala.json()["libros_recomendados"]]
     assert ids_sala == [1, 3]  # Excluye el ID 2 que tiene stock_sala = 0
+
+
+def test_chat_nombres_con_prefijo_car_y_negaciones_no_ordenan_por_mas_caro(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "llm_api_key", "")
+
+    def fake_fetch(sql: str, params=None):
+        return [SAMPLE_CATALOG[6], SAMPLE_CATALOG[2]]  # Cosmos (Carl Sagan) y Desarrollo Web (Carlos Morales)
+
+    monkeypatch.setattr("app.services.chatbot.fetch_all_dicts", fake_fetch)
+
+    res_carl = client.post("/chat", json={"mensaje": "Busco libros de Carl Sagan"})
+    assert res_carl.status_code == 200
+    body_carl = res_carl.json()
+    assert "mayor a menor precio" not in body_carl["respuesta"].lower()
+    assert body_carl["libros_recomendados"][0]["titulo"] == "Cosmos"
+
+    res_neg = client.post("/chat", json={"mensaje": "No quiero libros caros"})
+    assert res_neg.status_code == 200
+    assert "menor a mayor precio" in res_neg.json()["respuesta"].lower()
+
+
+def test_chat_otros_con_tema_nuevo_no_queda_atrapado_en_seguimiento(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "llm_api_key", "")
+
+    def fake_fetch(sql: str, params=None):
+        if "ILIKE" in sql:
+            return [SAMPLE_CATALOG[6]]  # Cosmos
+        return SAMPLE_CATALOG
+
+    monkeypatch.setattr("app.services.chatbot.fetch_all_dicts", fake_fetch)
+
+    contexto_previo = {
+        "ultimos_libro_ids": [1, 2, 3],
+        "ultima_categoria": "Programación",
+        "ultima_intencion": "busqueda_catalogo",
+        "ultima_modalidad": None,
+    }
+
+    res = client.post(
+        "/chat",
+        json={"mensaje": "Busco otros libros de Cosmos", "contexto": contexto_previo},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["libros_recomendados"][0]["id"] == 7
+    assert "Cosmos" in body["respuesta"]
+
+
+def test_chat_omite_llm_en_intenciones_cerradas_y_envia_contexto_completo_en_busqueda(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "llm_api_key", "fake-api-key")
+    llm_calls: list[tuple[str, str]] = []
+
+    def fake_call_llm(mensaje: str, system_prompt: str) -> str:
+        llm_calls.append((mensaje, system_prompt))
+        return "Respuesta enriquecida por LLM."
+
+    def fake_fetch(sql: str, params=None):
+        if "GROUP BY categoria" in sql:
+            return [
+                {
+                    "categoria": "Programación",
+                    "total_libros": 3,
+                    "disponibles_venta": 3,
+                    "disponibles_sala": 2,
+                    "precio_min": Decimal("155.00"),
+                    "precio_max": Decimal("185.00"),
+                }
+            ]
+        return [SAMPLE_CATALOG[0]]
+
+    monkeypatch.setattr("app.services.chatbot._call_llm", fake_call_llm)
+    monkeypatch.setattr("app.services.chatbot.fetch_all_dicts", fake_fetch)
+
+    # Intenciones cerradas: NO deben llamar al LLM
+    assert client.post("/chat", json={"mensaje": "Hola buenas tardes"}).status_code == 200
+    assert client.post("/chat", json={"mensaje": "Tarifas de sala de lectura"}).status_code == 200
+    res_cat = client.post("/chat", json={"mensaje": "¿Qué categorías tienen?"})
+    assert res_cat.status_code == 200
+    assert "Programación" in res_cat.json()["respuesta"]
+    assert llm_calls == []
+
+    # Búsqueda de catálogo: SÍ invoca LLM con categoría, sinopsis y borrador verificado
+    res_search = client.post("/chat", json={"mensaje": "Busco Código Limpio"})
+    assert res_search.status_code == 200
+    assert res_search.json()["respuesta"] == "Respuesta enriquecida por LLM."
+    assert len(llm_calls) == 1
+    _, prompt = llm_calls[0]
+    assert "Categoría: Programación" in prompt
+    assert "principios SOLID" in prompt
+    assert "Resumen verificado del motor local" in prompt

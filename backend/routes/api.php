@@ -21,7 +21,7 @@ Route::prefix('auth')->group(function (): void {
 // Catálogo público de libros y chatbot recomendador
 Route::get('/catalogo', [CatalogoController::class, 'index']);
 Route::get('/catalogo/{libro}', [CatalogoController::class, 'show'])->whereNumber('libro');
-Route::post('/ia/chat', [IAController::class, 'chat']);
+Route::post('/ia/chat', [IAController::class, 'chat'])->middleware('throttle:30,1');
 
 // Rutas protegidas por Sanctum
 Route::middleware('auth:sanctum')->group(function (): void {

@@ -199,3 +199,55 @@ def test_resolve_timezone_handles_la_paz_without_tzdata() -> None:
     period = resolve_target_period(None)
     assert len(period) == 7
     assert period[4] == "-"
+
+
+def test_predict_excludes_partial_current_month_and_calibrates_confidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sample_libros = [
+        {"id": 1, "titulo": "Código Limpio", "categoria": "Programación", "precio_venta": Decimal("185.00")},
+        {"id": 2, "titulo": "Rayuela", "categoria": "Literatura", "precio_venta": Decimal("110.00")},
+        {"id": 3, "titulo": "Sin Historial", "categoria": "Literatura", "precio_venta": Decimal("90.00")},
+    ]
+    sample_sales = [
+        {"libro_id": 1, "mes": "2026-06", "unidades": 8},
+        {"libro_id": 1, "mes": "2026-07", "unidades": 9},
+        {"libro_id": 1, "mes": "2026-08", "unidades": 10},
+        {"libro_id": 1, "mes": "2026-09", "unidades": 10},
+        {"libro_id": 1, "mes": "2026-10", "unidades": 11},
+        {"libro_id": 1, "mes": "2026-11", "unidades": 12},
+        # Mes en curso incompleto que no debe distorsionar la serie
+        {"libro_id": 1, "mes": "2026-12", "unidades": 1},
+        {"libro_id": 2, "mes": "2026-06", "unidades": 4},
+        {"libro_id": 2, "mes": "2026-07", "unidades": 5},
+        {"libro_id": 2, "mes": "2026-08", "unidades": 4},
+        {"libro_id": 2, "mes": "2026-09", "unidades": 5},
+        {"libro_id": 2, "mes": "2026-10", "unidades": 6},
+        {"libro_id": 2, "mes": "2026-11", "unidades": 5},
+        {"libro_id": 2, "mes": "2026-12", "unidades": 1},
+    ]
+
+    def fake_fetch(sql: str, params=None):
+        if "FROM libros" in sql:
+            return sample_libros
+        return sample_sales
+
+    monkeypatch.setattr("app.services.predictor.fetch_all_dicts", fake_fetch)
+    monkeypatch.setattr("app.services.predictor._current_year_month", lambda: "2026-12")
+
+    near_res = client.post("/predict", json={"periodo_objetivo": "2027-01"})
+    far_res = client.post("/predict", json={"periodo_objetivo": "2028-06"})
+    assert near_res.status_code == 200
+    assert far_res.status_code == 200
+
+    near_by_id = {item["libro_id"]: item for item in near_res.json()}
+    far_by_id = {item["libro_id"]: item for item in far_res.json()}
+
+    # Al excluir el mes parcial (1 unidad), la demanda de Código Limpio no colapsa
+    assert near_by_id[1]["demanda_estimada"] >= 6
+    # Un libro sin historial de ventas no debe tener mayor confianza que uno con serie sólida
+    assert near_by_id[3]["confianza"] < near_by_id[1]["confianza"]
+    assert near_by_id[3]["confianza"] <= 72.0
+    # Un horizonte lejano (18+ meses) decae en confianza y permanece acotado sin explotar
+    assert far_by_id[1]["confianza"] < near_by_id[1]["confianza"]
+    assert far_by_id[1]["demanda_estimada"] <= 36

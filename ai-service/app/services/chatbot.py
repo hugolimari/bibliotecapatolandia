@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from decimal import Decimal
+import logging
 import re
 from typing import Any
 
@@ -32,6 +33,11 @@ __all__ = [
     "extract_keywords",
     "search_books",
 ]
+
+logger = logging.getLogger(__name__)
+
+# Intenciones cerradas donde la respuesta determinística local ya es exacta y no requiere latencia/costo LLM
+LLM_SKIP_INTENTS = frozenset({"saludo", "ayuda", "tarifas_y_pases", "listar_categorias"})
 
 
 def _format_money(value: Any) -> str:
@@ -964,25 +970,58 @@ def _handle_similares(
     return respuesta, final_books, new_ctx, _build_dynamic_suggestions("similares", final_books, filters)
 
 
-def _build_system_prompt(libros: list[dict[str, Any]], tarifas: dict[str, str]) -> str:
+def _build_system_prompt(
+    libros: list[dict[str, Any]],
+    tarifas: dict[str, str],
+    intent: str = "busqueda_catalogo",
+    deterministic_answer: str = "",
+    context: ChatContext | None = None,
+) -> str:
     if libros:
-        catalogo_lineas = "\n".join(
-            f"- ID {b['id']}: {b['titulo']} — {b['autor']} | Precio: {b['precio_venta']} Bs | "
-            f"Stock venta: {b['stock_venta']} | Stock sala: {b['stock_sala']}"
-            for b in libros
-        )
+        lineas: list[str] = []
+        for b in libros:
+            cat = str(b.get("categoria") or "").strip()
+            cat_txt = f" | Categoría: {cat}" if cat else ""
+            vendidos = b.get("total_vendido")
+            vendidos_txt = f" | Vendidos históricos: {int(vendidos)}" if vendidos is not None else ""
+            desc = str(b.get("descripcion") or "").strip()
+            desc_corta = f" | Sinopsis: {desc[:180]}" if desc else ""
+            lineas.append(
+                f"- ID {b['id']}: {b['titulo']} — {b['autor']}{cat_txt} | "
+                f"Precio: {_format_money(b['precio_venta'])} Bs | "
+                f"Stock venta: {int(b['stock_venta'])} | Stock sala: {int(b['stock_sala'])}"
+                f"{vendidos_txt}{desc_corta}"
+            )
+        catalogo_lineas = "\n".join(lineas)
     else:
         catalogo_lineas = "(Sin coincidencias encontradas en la base de datos para esta búsqueda.)"
 
+    contexto_partes: list[str] = [f"Intención detectada: {intent}"]
+    if context and context.ultima_categoria:
+        contexto_partes.append(f"Categoría en contexto: {context.ultima_categoria}")
+    if context and context.ultima_modalidad:
+        contexto_partes.append(f"Modalidad en contexto: {context.ultima_modalidad}")
+
+    referencia_bloque = ""
+    if deterministic_answer.strip():
+        referencia_bloque = (
+            "\n\nResumen verificado del motor local (úsalos como hechos base; puedes redactarlo "
+            "de forma más natural y cercana sin omitir ni alterar cifras, disponibilidad ni alertas):\n"
+            f"{deterministic_answer.strip()}"
+        )
+
     return (
         "Eres el asistente virtual de la librería y sala de lectura Biblioteca Patolandia. "
-        "Responde siempre en español de forma clara y amable. "
-        "REGLA ESTRICTA: Usa únicamente los libros y datos reales listados abajo; nunca inventes títulos, autores, precios ni stock.\n\n"
+        "Responde siempre en español de forma clara, concisa y amable. "
+        "REGLA ESTRICTA: Usa únicamente los libros, precios, stocks y tarifas reales listados abajo; "
+        "nunca inventes títulos, autores, precios, cantidades ni promociones.\n\n"
+        f"{' | '.join(contexto_partes)}\n\n"
         f"Tarifas oficiales de sala de lectura (en Bs):\n"
         f"- Pase por hora: {tarifas['por_hora']} Bs\n"
         f"- Pase por día: {tarifas['por_dia']} Bs\n"
         f"- Suscripción mensual: {tarifas['mensual']} Bs\n\n"
         f"Catálogo consultado en tiempo real:\n{catalogo_lineas}"
+        f"{referencia_bloque}"
     )
 
 
@@ -1033,7 +1072,20 @@ def _call_llm(mensaje: str, system_prompt: str) -> str | None:
                 parts = candidates[0].get("content", {}).get("parts", [])
                 text = "".join(str(p.get("text", "")) for p in parts).strip()
                 return text or None
-    except Exception:
+            logger.warning("LLM (%s/%s) devolvió respuesta sin candidatos; usando fallback local.", provider, settings.llm_model)
+    except httpx.TimeoutException:
+        logger.warning("Timeout al consultar LLM (%s/%s) tras %.1fs; usando fallback local.", provider, settings.llm_model, timeout)
+        return None
+    except httpx.HTTPStatusError as exc:
+        logger.warning(
+            "Error HTTP %s del proveedor LLM (%s/%s); usando fallback local.",
+            exc.response.status_code,
+            provider,
+            settings.llm_model,
+        )
+        return None
+    except Exception as exc:
+        logger.warning("Error inesperado llamando al LLM (%s/%s): %s; usando fallback local.", provider, settings.llm_model, type(exc).__name__)
         return None
 
     return None
@@ -1164,10 +1216,16 @@ def answer_chat(
 
     libros_recomendados = [_serialize_book(row) for row in raw_books]
 
-    # Solo intenta LLM externo si hay API key configurada; si no o falla, usa respuesta determinística local
+    # Solo invoca LLM externo cuando aporta valor conversacional; omite intenciones cerradas y pasa contexto completo
     llm_respuesta: str | None = None
-    if settings.llm_api_key.strip():
-        system_prompt = _build_system_prompt(libros_recomendados, tarifas)
+    if settings.llm_api_key.strip() and intent not in LLM_SKIP_INTENTS:
+        system_prompt = _build_system_prompt(
+            raw_books,
+            tarifas,
+            intent=intent,
+            deterministic_answer=deterministic_answer,
+            context=new_context,
+        )
         llm_respuesta = _call_llm(mensaje, system_prompt)
 
     return {

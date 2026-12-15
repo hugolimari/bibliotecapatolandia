@@ -1,9 +1,11 @@
-from typing import Any
+from contextlib import asynccontextmanager
+from typing import Any, AsyncIterator
 
 from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.config import settings
+from app.db import close_db_pool
 from app.services.chatbot import answer_chat
 from app.services.predictor import predict_demand
 
@@ -61,9 +63,16 @@ class ChatResponse(BaseModel):
     contexto: ChatContextPayload | None = None
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    yield
+    close_db_pool()
+
+
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 
