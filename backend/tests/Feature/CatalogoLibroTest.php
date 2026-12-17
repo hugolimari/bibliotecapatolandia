@@ -407,5 +407,15 @@ class CatalogoLibroTest extends TestCase
         $this->getJson('/api/catalogo?per_page=0')
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['per_page']);
+
+        // Paginación también funciona en /api/libros para gerencia
+        $gerente = User::factory()->gerente()->create();
+        Sanctum::actingAs($gerente);
+
+        $this->getJson('/api/libros?per_page=2&page=2')
+            ->assertOk()
+            ->assertJsonPath('current_page', 2)
+            ->assertJsonPath('total', 5)
+            ->assertJsonCount(2, 'data');
     }
 }

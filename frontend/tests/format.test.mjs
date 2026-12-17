@@ -4,6 +4,7 @@ import {
   aCentavos,
   deCentavos,
   formatearBs,
+  formatearPeriodoMes,
   normalizarHoraHM,
   etiquetaOrigenMovimiento,
 } from '../src/utils/format.js'
@@ -18,9 +19,11 @@ test('aritmética monetaria en centavos evita imprecisiones de float', () => {
   assert.equal(formatearBs(NaN), 'Bs 0.00')
 })
 
-test('normalizarHoraHM y etiquetaOrigenMovimiento funcionan correctamente', () => {
+test('normalizarHoraHM, formatearPeriodoMes y etiquetaOrigenMovimiento funcionan correctamente', () => {
   assert.equal(normalizarHoraHM('08:30:00'), '08:30')
   assert.equal(normalizarHoraHM('14:15'), '14:15')
+  assert.equal(formatearPeriodoMes('2026-12'), 'Dic 2026')
+  assert.equal(formatearPeriodoMes('2027-01'), 'Ene 2027')
   assert.equal(etiquetaOrigenMovimiento('venta'), 'Venta')
   assert.equal(etiquetaOrigenMovimiento('pase_lectura'), 'Pase de lectura')
 })

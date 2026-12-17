@@ -95,6 +95,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             CatalogoSeeder::class,
             HistorialVentasSeeder::class,
+            PrediccionesDemandaSeeder::class,
         ]);
     }
 }

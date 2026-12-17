@@ -37,7 +37,22 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 # Intenciones cerradas donde la respuesta determinística local ya es exacta y no requiere latencia/costo LLM
-LLM_SKIP_INTENTS = frozenset({"saludo", "ayuda", "tarifas_y_pases", "listar_categorias"})
+LLM_SKIP_INTENTS = frozenset(
+    {
+        "saludo",
+        "ayuda",
+        "tarifas_y_pases",
+        "listar_categorias",
+        "listar_autores",
+        "horarios_ubicacion",
+        "limitaciones",
+        "guardrail:prompt_injection",
+        "guardrail:accion_no_soportada",
+        "guardrail:fuera_de_dominio",
+    }
+)
+
+MAX_RECOMMENDED_BOOKS = 5
 
 
 def _format_money(value: Any) -> str:
@@ -270,6 +285,21 @@ def _query_categories_summary() -> list[dict[str, Any]]:
         FROM libros
         GROUP BY categoria
         ORDER BY total_libros DESC, categoria ASC
+        """
+    )
+
+
+def _query_authors_summary(limit: int = 12) -> list[dict[str, Any]]:
+    return fetch_all_dicts(
+        f"""
+        SELECT
+            autor,
+            COUNT(*) AS total_libros,
+            SUM(CASE WHEN stock_venta > 0 OR stock_sala > 0 THEN 1 ELSE 0 END) AS disponibles
+        FROM libros
+        GROUP BY autor
+        ORDER BY total_libros DESC, autor ASC
+        LIMIT {int(limit)}
         """
     )
 
@@ -577,17 +607,28 @@ def _build_dynamic_suggestions(
     filters: ChatFilters,
     categorias: list[str] | None = None,
 ) -> list[str]:
-    if intent in ("saludo", "ayuda"):
+    if intent in ("saludo", "ayuda", "limitaciones") or intent.startswith("guardrail:"):
         return [
             "Libros más vendidos",
             "¿Qué categorías tienen?",
+            "Disponibles en sala",
             "Tarifas de sala de lectura",
-            "Libros de programación",
         ]
+
+    if intent == "horarios_ubicacion":
+        return [
+            "Tarifas de sala de lectura",
+            "Libros disponibles en sala",
+            "Libros más vendidos",
+        ]
+
+    if intent == "listar_autores" and categorias:
+        return [f"Libros de {autor}" for autor in categorias[:4]]
 
     if intent == "tarifas_y_pases":
         return [
             "Libros disponibles en sala",
+            "Horarios y ubicación",
             "Libros más vendidos",
             "¿Qué categorías tienen?",
         ]
@@ -1014,7 +1055,9 @@ def _build_system_prompt(
         "Eres el asistente virtual de la librería y sala de lectura Biblioteca Patolandia. "
         "Responde siempre en español de forma clara, concisa y amable. "
         "REGLA ESTRICTA: Usa únicamente los libros, precios, stocks y tarifas reales listados abajo; "
-        "nunca inventes títulos, autores, precios, cantidades ni promociones.\n\n"
+        "nunca inventes títulos, autores, precios, cantidades ni promociones. "
+        "LÍMITES DE RESPUESTA: Responde en máximo 4 oraciones o una lista breve de hasta 5 puntos. "
+        "No procesas pagos, no realizas reservas en línea, no accedes a cuentas personales ni respondes temas ajenos a Biblioteca Patolandia.\n\n"
         f"{' | '.join(contexto_partes)}\n\n"
         f"Tarifas oficiales de sala de lectura (en Bs):\n"
         f"- Pase por hora: {tarifas['por_hora']} Bs\n"
@@ -1046,6 +1089,7 @@ def _call_llm(mensaje: str, system_prompt: str) -> str | None:
                             {"role": "user", "content": mensaje},
                         ],
                         "temperature": 0.2,
+                        "max_tokens": 320,
                     },
                 )
                 response.raise_for_status()
@@ -1063,7 +1107,7 @@ def _call_llm(mensaje: str, system_prompt: str) -> str | None:
                 json={
                     "systemInstruction": {"parts": [{"text": system_prompt}]},
                     "contents": [{"role": "user", "parts": [{"text": mensaje}]}],
-                    "generationConfig": {"temperature": 0.2},
+                    "generationConfig": {"temperature": 0.2, "maxOutputTokens": 320},
                 },
             )
             response.raise_for_status()
@@ -1115,7 +1159,62 @@ def answer_chat(
     new_context = ChatContext(ultima_intencion=intent)
     sugerencias: list[str] = []
 
-    if intent == "saludo":
+    if intent.startswith("guardrail:"):
+        motivo = intent.split(":", 1)[1]
+        if motivo == "prompt_injection":
+            deterministic_answer = (
+                "Por seguridad, mantengo mis reglas internas de consulta. "
+                "Solo puedo ayudarte con información real del catálogo de Biblioteca Patolandia, disponibilidad, precios y pases de sala de lectura."
+            )
+        elif motivo == "accion_no_soportada":
+            deterministic_answer = (
+                "Por este chat solo puedo informar disponibilidad, precios y reglas del servicio; no proceso pagos en línea, reservas ni operaciones administrativas o privadas.\n\n"
+                "Para comprar ejemplares, emitir un pase o consultar tu cuenta, acércate al mostrador de atención en Biblioteca Patolandia."
+            )
+        else:
+            deterministic_answer = (
+                "Mi alcance está limitado exclusivamente a Biblioteca Patolandia (búsqueda de libros, stock para compra o sala, recomendaciones, horarios y tarifas de lectura).\n\n"
+                "No respondo consultas generales ajenas a la librería. ¿Deseas buscar algún título, autor o tarifa?"
+            )
+        sugerencias = _build_dynamic_suggestions(intent, [], filters)
+
+    elif intent == "limitaciones":
+        deterministic_answer = (
+            "Alcance y limitaciones del Asistente Editorial:\n"
+            "- Qué sí hago: buscar títulos, autores e ISBN en tiempo real, filtrar por presupuesto o disponibilidad (compra/sala), recomendar los más vendidos o similares, e informar tarifas y horarios.\n"
+            "- Limitaciones: muestro hasta 5 recomendaciones por respuesta, no invento libros fuera del catálogo, no proceso pagos ni reservas en línea, no consulto cuentas personales/ventas internas ni respondo temas ajenos a la librería."
+        )
+        sugerencias = _build_dynamic_suggestions("limitaciones", [], filters)
+
+    elif intent == "horarios_ubicacion":
+        deterministic_answer = (
+            "Horarios y ubicación de Biblioteca Patolandia:\n"
+            "- Lunes a Viernes: 08:30 – 20:30\n"
+            "- Sábados: 09:30 – 19:00\n"
+            "- Dirección: Zona Sopocachi, Calle Pedro Salazar · La Paz, Bolivia\n\n"
+            f"{_format_tarifas_short(tarifas)}"
+        )
+        sugerencias = _build_dynamic_suggestions("horarios_ubicacion", [], filters)
+
+    elif intent == "listar_autores":
+        authors = _query_authors_summary(limit=10)
+        autores_nombres = [str(r["autor"]) for r in authors if r.get("autor")]
+        if authors:
+            lineas = [
+                f"- {r['autor']}: {int(r['total_libros'])} "
+                f"{'título' if int(r['total_libros']) == 1 else 'títulos'}"
+                for r in authors
+            ]
+            deterministic_answer = (
+                "Algunos de los autores destacados en nuestro catálogo:\n"
+                + "\n".join(lineas)
+                + "\n\nPuedes preguntarme por cualquier autor para ver sus libros y precios."
+            )
+        else:
+            deterministic_answer = "Actualmente no hay autores registrados en el catálogo."
+        sugerencias = _build_dynamic_suggestions("listar_autores", [], filters, autores_nombres)
+
+    elif intent == "saludo":
         deterministic_answer = (
             "¡Hola! Bienvenido a Biblioteca Patolandia. "
             "Puedo ayudarte a buscar libros por título, autor, categoría o presupuesto, consultar stock para compra o sala, "
@@ -1196,7 +1295,7 @@ def answer_chat(
 
     else:
         raw_books, used_fuzzy, note_or_suggestion, categorias = _search_catalog_detailed(
-            mensaje, filters, keywords, limit=8
+            mensaje, filters, keywords, limit=MAX_RECOMMENDED_BOOKS
         )
         deterministic_answer = _build_catalog_response(
             raw_books,
@@ -1215,7 +1314,7 @@ def answer_chat(
         )
         sugerencias = _build_dynamic_suggestions("busqueda_catalogo", raw_books, filters, categorias)
 
-    libros_recomendados = [_serialize_book(row) for row in raw_books]
+    libros_recomendados = [_serialize_book(row) for row in raw_books[:MAX_RECOMMENDED_BOOKS]]
 
     # Solo invoca LLM externo cuando aporta valor conversacional; omite intenciones cerradas y pasa contexto completo
     llm_respuesta: str | None = None

@@ -1,7 +1,7 @@
 <script setup>
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowUpRight, RotateCcw, Send, Sparkles, X } from 'lucide-vue-next'
+import { ArrowUpRight, ChevronDown, ChevronUp, Info, RotateCcw, Send, Sparkles, X } from 'lucide-vue-next'
 import api, { extraerMensajeError } from '../services/api'
 import { useAsistente } from '../utils/asistenteState'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../utils/dialog'
@@ -14,22 +14,41 @@ const drawerRef = ref(null)
 const inputRef = ref(null)
 const mensajeInput = ref('')
 const enviando = ref(false)
+const mostrarMasOpciones = ref(false)
+const estadoPensamiento = ref('Analizando tu consulta...')
 const contenedorMensajes = ref(null)
 const contextoConversacion = ref(null)
 
-const consultasRapidas = [
+const MAX_CARACTERES_MENSAJE = 600
+const MIN_PENSAMIENTO_MS = 2200
+const MAX_PENSAMIENTO_MS = 3600
+
+const consultasPrincipales = [
   'Libros más vendidos',
   '¿Qué categorías tienen?',
   'Tarifas de sala de lectura',
-  'Libros de programación',
+  'Libros disponibles en sala',
 ]
+
+const consultasAdicionales = [
+  'Libros de menos de 100 Bs',
+  '¿Qué autores tienen?',
+  'Horarios y ubicación',
+  'Alcance y limitaciones',
+]
+
+const consultasVisibles = computed(() =>
+  mostrarMasOpciones.value
+    ? [...consultasPrincipales, ...consultasAdicionales]
+    : consultasPrincipales,
+)
 
 function crearMensajeBienvenida() {
   return {
     id: 1,
     emisor: 'bot',
     texto:
-      'Bienvenido al conserje editorial de Biblioteca Patolandia. Consulta disponibilidad de títulos, precios, libros más vendidos, recomendaciones similares o tarifas de sala de lectura.',
+      'Bienvenido al conserje editorial de Biblioteca Patolandia. Puedo ayudarte a buscar títulos, autores, precios, stock, recomendaciones similares, horarios y pases de sala.',
     libros_recomendados: [],
     sugerencias: [],
     error: false,
@@ -39,9 +58,44 @@ function crearMensajeBienvenida() {
 const mensajes = ref([crearMensajeBienvenida()])
 
 let siguienteId = 2
+let solicitudChatId = 0
+let timersPensamiento = []
+
+function limpiarTimersPensamiento() {
+  for (const t of timersPensamiento) {
+    clearTimeout(t)
+  }
+  timersPensamiento = []
+}
+
+function esperarMs(ms) {
+  return new Promise((resolve) => {
+    const id = setTimeout(resolve, ms)
+    timersPensamiento.push(id)
+  })
+}
+
+function iniciarCicloPensamiento(duracionMs) {
+  limpiarTimersPensamiento()
+  estadoPensamiento.value = 'Analizando tu consulta...'
+
+  timersPensamiento.push(
+    setTimeout(() => {
+      estadoPensamiento.value = 'Consultando catálogo y disponibilidad...'
+    }, Math.round(duracionMs * 0.34)),
+  )
+
+  timersPensamiento.push(
+    setTimeout(() => {
+      estadoPensamiento.value = 'Preparando respuesta...'
+    }, Math.round(duracionMs * 0.72)),
+  )
+}
 
 function reiniciarConversacion() {
-  if (enviando.value) return
+  solicitudChatId += 1
+  limpiarTimersPensamiento()
+  enviando.value = false
   contextoConversacion.value = null
   mensajes.value = [crearMensajeBienvenida()]
   siguienteId = 2
@@ -77,6 +131,19 @@ async function enviarMensaje(textoOpcional = null) {
   const texto = (textoOpcional ?? mensajeInput.value).trim()
   if (!texto || enviando.value) return
 
+  if (texto.length > MAX_CARACTERES_MENSAJE) {
+    mensajes.value.push({
+      id: siguienteId++,
+      emisor: 'bot',
+      texto: `Tu consulta supera el límite de ${MAX_CARACTERES_MENSAJE} caracteres. Por favor resúmela en una pregunta más breve.`,
+      libros_recomendados: [],
+      sugerencias: [],
+      error: true,
+    })
+    await desplazarAlFinal()
+    return
+  }
+
   if (textoOpcional === null) {
     mensajeInput.value = ''
   }
@@ -91,7 +158,16 @@ async function enviarMensaje(textoOpcional = null) {
   })
   await desplazarAlFinal()
 
+  solicitudChatId += 1
+  const miSolicitud = solicitudChatId
+  const duracionObjetivo =
+    MIN_PENSAMIENTO_MS + Math.floor(Math.random() * (MAX_PENSAMIENTO_MS - MIN_PENSAMIENTO_MS + 1))
+  const inicioMs = Date.now()
+
   enviando.value = true
+  iniciarCicloPensamiento(duracionObjetivo)
+  await desplazarAlFinal()
+
   try {
     const payload = { mensaje: texto }
     if (contextoConversacion.value) {
@@ -99,6 +175,13 @@ async function enviarMensaje(textoOpcional = null) {
     }
 
     const { data } = await api.post('/ia/chat', payload)
+    const transcurrido = Date.now() - inicioMs
+    if (transcurrido < duracionObjetivo) {
+      await esperarMs(duracionObjetivo - transcurrido)
+    }
+
+    if (miSolicitud !== solicitudChatId) return
+
     contextoConversacion.value = data.contexto ?? null
 
     mensajes.value.push({
@@ -110,17 +193,32 @@ async function enviarMensaje(textoOpcional = null) {
       error: false,
     })
   } catch (err) {
+    const transcurrido = Date.now() - inicioMs
+    if (transcurrido < duracionObjetivo) {
+      await esperarMs(duracionObjetivo - transcurrido)
+    }
+
+    if (miSolicitud !== solicitudChatId) return
+
+    const mensajeError =
+      err?.response?.status === 429
+        ? 'Realizaste varias consultas seguidas. Espera unos segundos antes de volver a preguntar.'
+        : extraerMensajeError(err, 'No se pudo contactar con el asistente en este momento.')
+
     mensajes.value.push({
       id: siguienteId++,
       emisor: 'bot',
-      texto: extraerMensajeError(err, 'No se pudo contactar con el asistente en este momento.'),
+      texto: mensajeError,
       libros_recomendados: [],
       sugerencias: [],
       error: true,
     })
   } finally {
-    enviando.value = false
-    await desplazarAlFinal()
+    if (miSolicitud === solicitudChatId) {
+      limpiarTimersPensamiento()
+      enviando.value = false
+      await desplazarAlFinal()
+    }
   }
 }
 
@@ -135,6 +233,11 @@ function irALibro(libroId) {
   solicitarCierre()
   router.push(`/libros/${libroId}`)
 }
+
+onBeforeUnmount(() => {
+  solicitudChatId += 1
+  limpiarTimersPensamiento()
+})
 </script>
 
 <template>
@@ -143,7 +246,7 @@ function irALibro(libroId) {
     closedby="any"
     aria-labelledby="asistente-drawer-titulo"
     class="drawer-editorial no-print"
-    style="--drawer-max-w: 28rem"
+    style="--drawer-max-w: 29rem"
     @cancel="manejarCancelDialogo($event, drawerRef, cerrarAsistente)"
     @click="manejarClickBackdrop($event, drawerRef, cerrarAsistente)"
   >
@@ -166,8 +269,7 @@ function irALibro(libroId) {
         <button
           v-if="mensajes.length > 1"
           type="button"
-          :disabled="enviando"
-          class="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-parchment/25 text-parchment transition-colors hover:bg-midnight-elevated hover:text-superficie disabled:opacity-45"
+          class="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-parchment/25 text-parchment transition-colors hover:bg-midnight-elevated hover:text-superficie"
           aria-label="Reiniciar conversación"
           title="Reiniciar conversación"
           @click="reiniciarConversacion"
@@ -186,13 +288,27 @@ function irALibro(libroId) {
       </div>
     </header>
 
+    <!-- Opciones rápidas + aviso de limitaciones -->
     <div class="shrink-0 border-b border-borde bg-papel px-5 py-3">
-      <p class="mb-2 font-mono text-[0.625rem] font-medium uppercase tracking-[0.1em] text-mist">
-        Consultas frecuentes
-      </p>
+      <div class="mb-2 flex items-center justify-between gap-2">
+        <p class="font-mono text-[0.625rem] font-medium uppercase tracking-[0.1em] text-mist">
+          Opciones de consulta
+        </p>
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 font-mono text-[0.625rem] font-medium text-midnight hover:underline"
+          :aria-expanded="mostrarMasOpciones"
+          @click="mostrarMasOpciones = !mostrarMasOpciones"
+        >
+          <span>{{ mostrarMasOpciones ? 'Menos opciones' : 'Más opciones' }}</span>
+          <ChevronUp v-if="mostrarMasOpciones" class="h-3 w-3" :stroke-width="1.75" aria-hidden="true" />
+          <ChevronDown v-else class="h-3 w-3" :stroke-width="1.75" aria-hidden="true" />
+        </button>
+      </div>
+
       <div class="flex flex-wrap gap-1.5">
         <button
-          v-for="consulta in consultasRapidas"
+          v-for="consulta in consultasVisibles"
           :key="consulta"
           type="button"
           :disabled="enviando"
@@ -202,6 +318,13 @@ function irALibro(libroId) {
           {{ consulta }}
         </button>
       </div>
+
+      <p class="mt-2.5 flex items-start gap-1.5 text-[0.6875rem] leading-snug text-mist">
+        <Info class="mt-0.5 h-3 w-3 shrink-0 text-leather" :stroke-width="1.75" aria-hidden="true" />
+        <span>
+          Alcance limitado al catálogo real, horarios y tarifas de sala (máx. 5 libros por respuesta; no procesa pagos ni reservas).
+        </span>
+      </p>
     </div>
 
     <div
@@ -272,6 +395,7 @@ function irALibro(libroId) {
           v-if="
             msg.emisor === 'bot' &&
             index === mensajes.length - 1 &&
+            !enviando &&
             msg.sugerencias &&
             msg.sugerencias.length > 0
           "
@@ -290,35 +414,53 @@ function irALibro(libroId) {
         </div>
       </div>
 
-      <div v-if="enviando" class="flex items-center gap-2 font-mono text-xs text-mist">
-        <span class="h-1.5 w-1.5 rounded-full bg-midnight"></span>
-        <span>Consultando catálogo...</span>
+      <!-- Burbuja animada de pensamiento (2 a 4 segundos) -->
+      <div
+        v-if="enviando"
+        role="status"
+        aria-live="polite"
+        class="flex flex-col items-start"
+      >
+        <div class="inline-flex items-center gap-3 rounded-[2px] border border-borde bg-superficie px-3.5 py-2.5 text-xs text-espresso">
+          <span class="inline-flex items-center gap-1" aria-hidden="true">
+            <span class="chatbot-dot h-1.5 w-1.5 rounded-full bg-midnight"></span>
+            <span class="chatbot-dot chatbot-dot-2 h-1.5 w-1.5 rounded-full bg-leather"></span>
+            <span class="chatbot-dot chatbot-dot-3 h-1.5 w-1.5 rounded-full bg-midnight"></span>
+          </span>
+          <span class="font-mono text-[0.75rem] text-mist">{{ estadoPensamiento }}</span>
+        </div>
       </div>
     </div>
 
     <form
-      class="flex shrink-0 items-center gap-2 border-t border-borde bg-superficie p-3.5"
+      class="shrink-0 border-t border-borde bg-superficie p-3.5"
       @submit.prevent="enviarMensaje()"
     >
-      <label for="chatbot-input" class="sr-only">Escribe tu consulta</label>
-      <input
-        id="chatbot-input"
-        ref="inputRef"
-        v-model="mensajeInput"
-        type="text"
-        maxlength="1000"
-        placeholder="Pregunta por un título, autor o tarifa..."
-        class="input-editorial flex-1 py-2"
-        @keydown="manejarKeydown"
-      />
-      <button
-        type="submit"
-        :disabled="enviando || !mensajeInput.trim()"
-        class="btn-primario px-3.5 py-2"
-      >
-        <Send class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
-        <span class="sr-only sm:not-sr-only">Enviar</span>
-      </button>
+      <div class="flex items-center gap-2">
+        <label for="chatbot-input" class="sr-only">Escribe tu consulta</label>
+        <input
+          id="chatbot-input"
+          ref="inputRef"
+          v-model="mensajeInput"
+          type="text"
+          :maxlength="MAX_CARACTERES_MENSAJE"
+          placeholder="Pregunta por un título, autor, tarifa u horario..."
+          class="input-editorial flex-1 py-2"
+          @keydown="manejarKeydown"
+        />
+        <button
+          type="submit"
+          :disabled="enviando || !mensajeInput.trim()"
+          class="btn-primario px-3.5 py-2"
+        >
+          <Send class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <span class="sr-only sm:not-sr-only">Enviar</span>
+        </button>
+      </div>
+      <div class="mt-1.5 flex items-center justify-between font-mono text-[0.625rem] text-mist">
+        <span>Consultas breves y específicas</span>
+        <span>{{ mensajeInput.length }} / {{ MAX_CARACTERES_MENSAJE }}</span>
+      </div>
     </form>
   </dialog>
 </template>

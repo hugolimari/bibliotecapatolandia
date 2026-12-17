@@ -23,8 +23,17 @@ export const useCatalogoStore = defineStore('catalogo', () => {
     disponible_sala: false,
   })
 
+  const paginacion = reactive({
+    current_page: 1,
+    last_page: 1,
+    per_page: 12,
+    total: 0,
+    from: 0,
+    to: 0,
+  })
+
   function actualizarCategoriasDesdeLibros(lista) {
-    const conjunto = new Set(CATEGORIAS_BASE)
+    const conjunto = new Set(categorias.value.length > 0 ? categorias.value : CATEGORIAS_BASE)
     for (const libro of lista) {
       if (libro?.categoria) {
         conjunto.add(libro.categoria)
@@ -33,10 +42,18 @@ export const useCatalogoStore = defineStore('catalogo', () => {
     categorias.value = Array.from(conjunto)
   }
 
+  function asignarPaginacionDesdeLista(lista) {
+    paginacion.current_page = 1
+    paginacion.last_page = 1
+    paginacion.total = lista.length
+    paginacion.from = lista.length > 0 ? 1 : 0
+    paginacion.to = lista.length
+  }
+
   let solicitudActual = 0
   let controladorActual = null
 
-  async function cargarLibros(filtrosPersonalizados = null) {
+  async function cargarLibros(filtrosPersonalizados = null, pagina = 1) {
     solicitudActual += 1
     const miSolicitud = solicitudActual
 
@@ -49,7 +66,11 @@ export const useCatalogoStore = defineStore('catalogo', () => {
     error.value = ''
 
     const f = filtrosPersonalizados ?? filtros
-    const params = {}
+    const paginaSolicitada = Math.max(1, Number(pagina) || 1)
+    const params = {
+      per_page: paginacion.per_page,
+      page: paginaSolicitada,
+    }
 
     if (f.q && f.q.trim() !== '') {
       params.q = f.q.trim()
@@ -72,21 +93,33 @@ export const useCatalogoStore = defineStore('catalogo', () => {
       if (miSolicitud !== solicitudActual) {
         return libros.value
       }
-      if (!Array.isArray(data)) {
+
+      if (Array.isArray(data)) {
+        libros.value = data
+        asignarPaginacionDesdeLista(data)
+      } else if (data && Array.isArray(data.data)) {
+        libros.value = data.data
+        paginacion.current_page = Number(data.current_page) || paginaSolicitada
+        paginacion.last_page = Math.max(1, Number(data.last_page) || 1)
+        paginacion.per_page = Number(data.per_page) || paginacion.per_page
+        paginacion.total = Number(data.total) || data.data.length
+        paginacion.from = Number(data.from) || (data.data.length > 0 ? 1 : 0)
+        paginacion.to = Number(data.to) || data.data.length
+      } else {
         libros.value = []
+        asignarPaginacionDesdeLista([])
         error.value = 'La respuesta del catálogo no tiene el formato esperado.'
         return []
       }
-      libros.value = data
-      if (!params.q && !params.categoria && !params.disponible_venta && !params.disponible_sala) {
-        actualizarCategoriasDesdeLibros(libros.value)
-      }
+
+      actualizarCategoriasDesdeLibros(libros.value)
       return libros.value
     } catch (err) {
       if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || miSolicitud !== solicitudActual) {
         return libros.value
       }
       libros.value = []
+      asignarPaginacionDesdeLista([])
       error.value = extraerMensajeError(err, 'No se pudo cargar el catálogo.')
       return []
     } finally {
@@ -114,6 +147,7 @@ export const useCatalogoStore = defineStore('catalogo', () => {
     cargando,
     error,
     filtros,
+    paginacion,
     cargarLibros,
     obtenerLibro,
     limpiarFiltros,

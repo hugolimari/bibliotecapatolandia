@@ -229,3 +229,20 @@ export function siguientePeriodoYYYYMM() {
   const mes = String(siguiente.getMonth() + 1).padStart(2, '0')
   return `${anio}-${mes}`
 }
+
+const MESES_CORTOS_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+
+/**
+ * Formatea un periodo YYYY-MM a etiqueta legible corta (ej. "2026-12" -> "Dic 2026").
+ *
+ * @param {string | null | undefined} periodo
+ * @returns {string}
+ */
+export function formatearPeriodoMes(periodo) {
+  if (!periodo) return '—'
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(periodo).trim())
+  if (!match) return String(periodo)
+  const anio = match[1]
+  const mesIdx = Number(match[2]) - 1
+  return `${MESES_CORTOS_ES[mesIdx]} ${anio}`
+}

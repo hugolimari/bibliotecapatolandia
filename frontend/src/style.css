@@ -215,6 +215,14 @@
     scrollbar-width: thin;
   }
 
+  .tabla-wrapper-paginada {
+    overflow-x: auto;
+    overflow-y: visible;
+    max-inline-size: 100%;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    scrollbar-width: thin;
+  }
+
   .tabla-operativa {
     @apply min-w-full text-sm;
     border-collapse: separate;
@@ -467,6 +475,62 @@ dialog.drawer-editorial-left {
   background-color: #0d1526;
 }
 
+/* Animación 3D del carrusel de vitrina editorial */
+.vitrina-3d-next-enter-active,
+.vitrina-3d-next-leave-active,
+.vitrina-3d-prev-enter-active,
+.vitrina-3d-prev-leave-active {
+  transition:
+    opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vitrina-3d-next-enter-from {
+  opacity: 0;
+  transform: translateX(28px) rotateY(14deg) scale(0.95);
+}
+
+.vitrina-3d-next-leave-to {
+  opacity: 0;
+  transform: translateX(-28px) rotateY(-14deg) scale(0.95);
+}
+
+.vitrina-3d-prev-enter-from {
+  opacity: 0;
+  transform: translateX(-28px) rotateY(-14deg) scale(0.95);
+}
+
+.vitrina-3d-prev-leave-to {
+  opacity: 0;
+  transform: translateX(28px) rotateY(14deg) scale(0.95);
+}
+
+/* Animación de puntos de pensamiento del chatbot */
+@keyframes chatbot-dot-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.28;
+    transform: translateY(0) scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1);
+  }
+}
+
+.chatbot-dot {
+  animation: chatbot-dot-pulse 1.2s ease-in-out infinite;
+}
+
+.chatbot-dot-2 {
+  animation-delay: 0.2s;
+}
+
+.chatbot-dot-3 {
+  animation-delay: 0.4s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   dialog.dialog-editorial,
   dialog.dialog-editorial::backdrop,
@@ -476,12 +540,28 @@ dialog.drawer-editorial-left {
     transition-duration: 0.08s;
   }
 
+  .vitrina-3d-next-enter-active,
+  .vitrina-3d-next-leave-active,
+  .vitrina-3d-prev-enter-active,
+  .vitrina-3d-prev-leave-active {
+    transition-duration: 0.08s;
+  }
+
+  .vitrina-3d-next-enter-from,
+  .vitrina-3d-next-leave-to,
+  .vitrina-3d-prev-enter-from,
+  .vitrina-3d-prev-leave-to {
+    transform: none;
+  }
+
   .book-stage:hover .book-3d {
     transform: rotateY(-24deg) rotateX(4deg);
   }
 
-  .animate-pulse {
+  .animate-pulse,
+  .chatbot-dot {
     animation: none;
+    opacity: 0.85;
   }
 }
 

@@ -365,6 +365,24 @@ INTENT_TRAINING_SAMPLES: list[tuple[str, str]] = [
     ("lista de categorias del catalogo", "listar_categorias"),
     ("de que temas tienen libros", "listar_categorias"),
     ("ver categorias disponibles", "listar_categorias"),
+    # listar_autores
+    ("que autores tienen", "listar_autores"),
+    ("cuales son los autores del catalogo", "listar_autores"),
+    ("lista de autores disponibles", "listar_autores"),
+    ("que escritores manejan", "listar_autores"),
+    ("autores recomendados", "listar_autores"),
+    # horarios_ubicacion
+    ("cual es el horario de atencion", "horarios_ubicacion"),
+    ("a que hora abren y cierran", "horarios_ubicacion"),
+    ("donde estan ubicados", "horarios_ubicacion"),
+    ("cual es la direccion de la libreria", "horarios_ubicacion"),
+    ("abren los sabados", "horarios_ubicacion"),
+    # limitaciones
+    ("cuales son tus limitaciones", "limitaciones"),
+    ("que no puedes hacer", "limitaciones"),
+    ("alcance y limitaciones del asistente", "limitaciones"),
+    ("puedo comprar o pagar por este chat", "limitaciones"),
+    ("puedo reservar un libro por aqui", "limitaciones"),
     # mas_vendidos
     ("cuales son los libros mas vendidos", "mas_vendidos"),
     ("que me recomiendas leer", "mas_vendidos"),
@@ -700,6 +718,82 @@ def _get_intent_pipeline() -> Pipeline:
     return pipeline
 
 
+def detect_guardrail(mensaje: str, filters: ChatFilters, keywords: list[str]) -> str | None:
+    """
+    Detecta intentos de prompt injection, acciones transaccionales no soportadas
+    o consultas claramente fuera del dominio de Biblioteca Patolandia.
+    Devuelve: 'prompt_injection' | 'accion_no_soportada' | 'fuera_de_dominio' | None.
+    """
+    norm = normalize_text(mensaje).strip()
+    tokens = set(re.findall(r"[a-z0-9]+", norm))
+
+    # 1. Prompt injection / evasión de reglas del sistema
+    if re.search(
+        r"\b(ignora\s+(?:todas\s+)?(?:las\s+|tus\s+)?instrucciones|olvida\s+(?:las\s+|tus\s+)?reglas|"
+        r"actua\s+como\s+(?:otro|un\s+sistema|programador|hacker)|revela\s+tu\s+prompt|system\s+prompt|"
+        r"modo\s+desarrollador|jailbreak|salta(?:te)?\s+las\s+restricciones)\b",
+        norm,
+    ):
+        return "prompt_injection"
+
+    # 2. Acciones operativas o datos privados que el chatbot público NO puede ejecutar
+    if re.search(
+        r"\b(procesa(?:r)?\s+(?:mi\s+|el\s+)?pago|cobra(?:r|me)|pagar\s+(?:aqui|ahora|en\s+linea)|"
+        r"hacer\s+(?:una\s+)?reserva|reserva(?:r|me)\s+(?:un\s+)?libro|apartar\s+(?:un\s+)?libro|"
+        r"emitir\s+(?:un\s+)?pase|cancelar\s+(?:mi\s+)?pase|abrir\s+(?:la\s+)?caja|cerrar\s+(?:la\s+)?caja|"
+        r"reporte\s+de\s+(?:ventas|caja)|cuanto\s+vendieron\s+hoy|ver\s+mis\s+facturas|cambiar\s+(?:mi\s+)?contrasena)\b",
+        norm,
+    ):
+        return "accion_no_soportada"
+
+    # 3. Temas claramente ajenos a la librería (si no menciona libro/catálogo/sala/precio/autor)
+    ancla_libreria = bool(
+        tokens
+        & {
+            "libro",
+            "libros",
+            "novela",
+            "novelas",
+            "catalogo",
+            "autor",
+            "autores",
+            "lectura",
+            "sala",
+            "pase",
+            "pases",
+            "tarifa",
+            "tarifas",
+            "isbn",
+            "sinopsis",
+            "titulo",
+            "titulos",
+            "categoria",
+            "categorias",
+            "libreria",
+            "biblioteca",
+            "leer",
+            "patolandia",
+        }
+    ) or filters.isbn is not None or filters.pide_tarifas
+
+    if not ancla_libreria:
+        off_topic_patterns = (
+            r"\b(clima|pronostico\s+del\s+tiempo|temperatura\s+en|llovera)\b",
+            r"\b(receta\s+de|como\s+cocinar|ingredientes\s+para)\b",
+            r"\b(quien\s+gano\s+el\s+mundial|partido\s+de\s+futbol|champions|liga\s+espanola)\b",
+            r"\b(capital\s+de\s+[a-z]+|presidente\s+de|elecciones\s+de)\b",
+            r"\b(horoscopo|signo\s+zodiacal|cuentame\s+un\s+chiste|chiste)\b",
+            r"\b(diagnostico\s+medico|que\s+pastilla\s+tomar|sintomas\s+de)\b",
+            r"\b(escribe(?:me)?\s+(?:un\s+)?(?:codigo|script|programa|funcion)|genera\s+codigo|resuelve\s+(?:esta\s+)?ecuacion|cuanto\s+es\s+\d+\s*[+\-*/]\s*\d+)\b",
+            r"\b(hackea|hackear|vulnerar|robar\s+contrasenas)\b",
+        )
+        for pat in off_topic_patterns:
+            if re.search(pat, norm):
+                return "fuera_de_dominio"
+
+    return None
+
+
 def classify_intent(
     mensaje: str,
     filters: ChatFilters,
@@ -712,6 +806,11 @@ def classify_intent(
     """
     norm = normalize_text(mensaje).strip()
     tokens = set(re.findall(r"[a-z0-9]+", norm))
+
+    # 0. Guardrails de alcance, acciones no soportadas y seguridad
+    guardrail = detect_guardrail(mensaje, filters, keywords)
+    if guardrail is not None:
+        return f"guardrail:{guardrail}", 0.99
 
     # 1. ISBN explícito -> siempre búsqueda de catálogo
     if filters.isbn:
@@ -762,9 +861,30 @@ def classify_intent(
     ):
         return "listar_categorias", 0.96
 
-    # 6. Reglas claras para ayuda
+    # 6. Reglas claras para ayuda y limitaciones
+    if re.search(
+        r"\b(limitacion(?:es)?|alcance|que\s+no\s+puedes\s+hacer|restricciones)\b",
+        norm,
+    ):
+        return "limitaciones", 0.97
+
     if re.search(r"\b(ayuda|que\s+puedes\s+hacer|como\s+funcionas|en\s+que\s+me\s+puedes\s+ayudar|que\s+sabes\s+hacer)\b", norm):
         return "ayuda", 0.96
+
+    # 6b. Horarios y ubicación de la biblioteca
+    if re.search(
+        r"\b(horario(?:s)?|a\s+que\s+hora\s+(?:abren|cierran|atienden)|donde\s+(?:estan|quedan|queda)|ubicacion|direccion|abren\s+los\s+sabados)\b",
+        norm,
+    ):
+        return "horarios_ubicacion", 0.97
+
+    # 6c. Listar autores del catálogo
+    non_author_keywords = [k for k in keywords if k not in {"autor", "autores", "escritor", "escritores"}]
+    if (
+        re.search(r"\b(que|cuales|ver|lista|listar|mostrar)\s+(?:son\s+)?(?:los\s+)?(autores?|escritor(?:es)?)\b", norm)
+        and not non_author_keywords
+    ):
+        return "listar_autores", 0.96
 
     # 7. Más vendidos / recomendación general sin tema específico
     if filters.pide_mas_vendidos:

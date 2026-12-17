@@ -235,4 +235,45 @@ class IAIntegrationTest extends TestCase
             return $request->hasHeader('X-Internal-Token', 'secreto-interno-123');
         });
     }
+
+    public function test_seeder_predicciones_genera_periodos_y_fechas_variadas_hasta_hoy(): void
+    {
+        Libro::create([
+            'isbn' => '978-0132350884',
+            'titulo' => 'Código Limpio',
+            'autor' => 'Robert C. Martin',
+            'categoria' => 'Programación',
+            'precio_venta' => '120.00',
+            'stock_venta' => 10,
+            'stock_sala' => 2,
+        ]);
+
+        Libro::create([
+            'isbn' => '978-8437604947',
+            'titulo' => 'Pedro Páramo',
+            'autor' => 'Juan Rulfo',
+            'categoria' => 'Literatura',
+            'precio_venta' => '80.00',
+            'stock_venta' => 6,
+            'stock_sala' => 3,
+        ]);
+
+        $this->seed(\Database\Seeders\PrediccionesDemandaSeeder::class);
+
+        $registros = PrediccionDemanda::query()->get();
+        $this->assertCount(8, $registros);
+
+        $periodosDistintos = $registros->pluck('periodo')->unique();
+        $this->assertCount(4, $periodosDistintos);
+
+        $fechasGeneradasDistintas = $registros
+            ->map(fn (PrediccionDemanda $p) => $p->generado_en->format('Y-m-d H:i'))
+            ->unique();
+        $this->assertGreaterThan(1, $fechasGeneradasDistintas->count());
+
+        $ahora = \Carbon\CarbonImmutable::now();
+        foreach ($registros as $registro) {
+            $this->assertTrue($registro->generado_en->lessThanOrEqualTo($ahora));
+        }
+    }
 }

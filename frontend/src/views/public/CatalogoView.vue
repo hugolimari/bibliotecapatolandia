@@ -7,12 +7,15 @@ import {
   ArrowRight,
   ArrowUpRight,
   BookOpen,
+  ChevronLeft,
+  ChevronRight,
   RotateCcw,
   Search,
   ShoppingBag,
   X,
 } from 'lucide-vue-next'
 import PortadaLibro from '../../components/PortadaLibro.vue'
+import api from '../../services/api'
 import { useAuthStore } from '../../stores/authStore'
 import { useCatalogoStore } from '../../stores/catalogoStore'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
@@ -21,11 +24,17 @@ import { TARIFAS_SALA, estiloPortadaCategoria, formatearBs } from '../../utils/f
 const authStore = useAuthStore()
 const catalogoStore = useCatalogoStore()
 
-const libroDestacado = ref(null)
+const librosDestacados = ref([])
+const indiceDestacado = ref(0)
+const direccionCarrusel = ref('siguiente')
+const carruselPausado = ref(false)
 const portadaDestacadaError = ref(false)
 const libroDetalle = ref(null)
 const drawerDetalleRef = ref(null)
 let debounceTimer = null
+let carruselInterval = null
+
+const libroDestacado = computed(() => librosDestacados.value[indiceDestacado.value] ?? null)
 
 const hayFiltrosActivos = computed(() => {
   return Boolean(
@@ -46,15 +55,139 @@ const listaPases = computed(() => [
   { clave: 'mensual', numero: '03', ...TARIFAS_SALA.mensual },
 ])
 
-onMounted(async () => {
-  const lista = await catalogoStore.cargarLibros()
-  if (lista.length > 0 && !libroDestacado.value) {
-    libroDestacado.value = lista.find((l) => l.stock_venta > 0) || lista[0]
+const paginasVisibles = computed(() => {
+  const total = catalogoStore.paginacion.last_page
+  const actual = catalogoStore.paginacion.current_page
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, idx) => idx + 1)
   }
+
+  const paginas = [1]
+  const inicio = Math.max(2, actual - 1)
+  const fin = Math.min(total - 1, actual + 1)
+
+  if (inicio > 2) paginas.push('...')
+  for (let p = inicio; p <= fin; p += 1) {
+    paginas.push(p)
+  }
+  if (fin < total - 1) paginas.push('...')
+  paginas.push(total)
+
+  return paginas
+})
+
+function seleccionarLibrosImportantes(lista) {
+  if (!Array.isArray(lista) || lista.length === 0) return []
+
+  const elegibles = lista.filter((l) => Number(l.stock_venta) > 0)
+  const fuente = elegibles.length > 0 ? elegibles : lista
+
+  const seleccionados = []
+  const usadosIds = new Set()
+  const categoriasVistas = new Set()
+
+  // Priorizar variedad editorial: un título representativo por categoría con mejor stock/portada
+  const ordenados = [...fuente].sort((a, b) => {
+    const scoreA = (a.portada_url ? 20 : 0) + Number(a.stock_venta || 0)
+    const scoreB = (b.portada_url ? 20 : 0) + Number(b.stock_venta || 0)
+    return scoreB - scoreA
+  })
+
+  for (const libro of ordenados) {
+    if (seleccionados.length >= 6) break
+    if (!categoriasVistas.has(libro.categoria)) {
+      categoriasVistas.add(libro.categoria)
+      usadosIds.add(libro.id)
+      seleccionados.push(libro)
+    }
+  }
+
+  for (const libro of ordenados) {
+    if (seleccionados.length >= 6) break
+    if (!usadosIds.has(libro.id)) {
+      usadosIds.add(libro.id)
+      seleccionados.push(libro)
+    }
+  }
+
+  return seleccionados
+}
+
+async function cargarVitrinaDestacados() {
+  try {
+    const { data } = await api.get('/catalogo', {
+      params: { disponible_venta: 1, limit: 20 },
+    })
+    const lista = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : [])
+    const elegidos = seleccionarLibrosImportantes(lista)
+    if (elegidos.length > 0) {
+      librosDestacados.value = elegidos
+      indiceDestacado.value = 0
+      return
+    }
+  } catch {
+    // Si falla la consulta dedicada, se usa la primera página del catálogo
+  }
+
+  if (catalogoStore.libros.length > 0) {
+    librosDestacados.value = seleccionarLibrosImportantes(catalogoStore.libros)
+    indiceDestacado.value = 0
+  }
+}
+
+function siguienteDestacado(manual = false) {
+  if (librosDestacados.value.length <= 1) return
+  direccionCarrusel.value = 'siguiente'
+  indiceDestacado.value = (indiceDestacado.value + 1) % librosDestacados.value.length
+  if (manual) reiniciarAutoplayCarrusel()
+}
+
+function anteriorDestacado() {
+  if (librosDestacados.value.length <= 1) return
+  direccionCarrusel.value = 'anterior'
+  indiceDestacado.value =
+    (indiceDestacado.value - 1 + librosDestacados.value.length) % librosDestacados.value.length
+  reiniciarAutoplayCarrusel()
+}
+
+function irADestacado(idx) {
+  if (idx === indiceDestacado.value || idx < 0 || idx >= librosDestacados.value.length) return
+  direccionCarrusel.value = idx > indiceDestacado.value ? 'siguiente' : 'anterior'
+  indiceDestacado.value = idx
+  reiniciarAutoplayCarrusel()
+}
+
+function iniciarAutoplayCarrusel() {
+  if (carruselInterval) {
+    clearInterval(carruselInterval)
+  }
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    return
+  }
+  carruselInterval = setInterval(() => {
+    if (!carruselPausado.value && !libroDetalle.value && librosDestacados.value.length > 1) {
+      siguienteDestacado(false)
+    }
+  }, 4800)
+}
+
+function reiniciarAutoplayCarrusel() {
+  iniciarAutoplayCarrusel()
+}
+
+onMounted(async () => {
+  const [lista] = await Promise.all([
+    catalogoStore.cargarLibros(null, 1),
+    cargarVitrinaDestacados(),
+  ])
+  if (librosDestacados.value.length === 0 && Array.isArray(lista) && lista.length > 0) {
+    librosDestacados.value = seleccionarLibrosImportantes(lista)
+  }
+  iniciarAutoplayCarrusel()
 })
 
 watch(
-  () => libroDestacado.value?.portada_url,
+  () => libroDestacado.value?.id,
   () => {
     portadaDestacadaError.value = false
   },
@@ -65,28 +198,45 @@ watch(
   () => {
     clearTimeout(debounceTimer)
     debounceTimer = setTimeout(() => {
-      catalogoStore.cargarLibros()
+      catalogoStore.cargarLibros(null, 1)
     }, 240)
   },
 )
 
 onBeforeUnmount(() => {
   clearTimeout(debounceTimer)
+  if (carruselInterval) {
+    clearInterval(carruselInterval)
+  }
 })
 
 function seleccionarCategoria(categoria) {
   catalogoStore.filtros.categoria = categoria
-  catalogoStore.cargarLibros()
+  catalogoStore.cargarLibros(null, 1)
 }
 
 function aplicarFiltroInmediato() {
-  catalogoStore.cargarLibros()
+  catalogoStore.cargarLibros(null, 1)
 }
 
 function restablecerFiltros() {
   clearTimeout(debounceTimer)
   catalogoStore.limpiarFiltros()
-  catalogoStore.cargarLibros()
+  catalogoStore.cargarLibros(null, 1)
+}
+
+async function irAPagina(pagina) {
+  const totalPaginas = catalogoStore.paginacion.last_page
+  if (typeof pagina !== 'number' || pagina < 1 || pagina > totalPaginas) return
+  if (pagina === catalogoStore.paginacion.current_page) return
+  await catalogoStore.cargarLibros(null, pagina)
+  irASeccion('#catalogo')
+}
+
+function cambiarPorPagina(event) {
+  const nuevo = Number(event.target.value) || 12
+  catalogoStore.paginacion.per_page = nuevo
+  catalogoStore.cargarLibros(null, 1)
 }
 
 function abrirDetalleLibro(libro) {
@@ -155,97 +305,165 @@ function irASeccion(selector) {
             </div>
           </div>
 
-          <!-- Derecha (5 cols): Vitrina Editorial con Libro 3D en CSS -->
+          <!-- Derecha (5 cols): Carrusel en Vitrina Editorial con Libro 3D en CSS -->
           <div class="flex flex-col items-center lg:col-span-5 lg:items-end">
-            <div class="w-full max-w-md border-t border-borde pt-8 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0">
+            <div
+              class="w-full max-w-md border-t border-borde pt-8 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0"
+              role="region"
+              aria-roledescription="carrusel"
+              aria-label="Libros más importantes en vitrina 3D"
+              @mouseenter="carruselPausado = true"
+              @mouseleave="carruselPausado = false"
+              @focusin="carruselPausado = true"
+              @focusout="carruselPausado = false"
+            >
               <div class="flex flex-col items-center">
-                <p class="mb-6 self-start font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-mist">
-                  Edición destacada en vitrina
-                </p>
+                <div class="mb-6 flex w-full items-center justify-between gap-3">
+                  <p class="font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-mist">
+                    Ediciones destacadas en vitrina
+                  </p>
 
-                <!-- Escenario 3D CSS -->
-                <button
-                  v-if="libroDestacado"
-                  type="button"
-                  class="book-stage group cursor-pointer bg-transparent p-2 text-left focus-visible:outline-midnight"
-                  :aria-label="`Ver ficha de ${libroDestacado.titulo}`"
-                  @click="abrirDetalleLibro(libroDestacado)"
-                >
-                  <div class="book-3d">
-                    <div class="book-back"></div>
-                    <div class="book-pages"></div>
-                    <div class="book-spine flex items-center justify-center">
-                      <span class="rotate-180 font-mono text-[0.55rem] uppercase tracking-[0.22em] text-parchment/75 [writing-mode:vertical-rl]">
-                        PATOLANDIA
-                      </span>
-                    </div>
-                    <div
-                      v-if="libroDestacado.portada_url && !portadaDestacadaError"
-                      class="book-front overflow-hidden bg-papel-alt"
+                  <div v-if="librosDestacados.length > 1" class="flex items-center gap-1.5">
+                    <span class="mr-1 font-mono text-[0.6875rem] text-mist">
+                      {{ String(indiceDestacado + 1).padStart(2, '0') }} / {{ String(librosDestacados.length).padStart(2, '0') }}
+                    </span>
+                    <button
+                      type="button"
+                      class="inline-flex h-7 w-7 items-center justify-center rounded-[4px] border border-borde-fuerte bg-superficie text-espresso transition-colors hover:border-midnight hover:bg-papel-alt"
+                      aria-label="Libro destacado anterior"
+                      @click="anteriorDestacado"
                     >
-                      <img
-                        :src="libroDestacado.portada_url"
-                        :alt="`Portada de ${libroDestacado.titulo}`"
-                        class="h-full w-full object-cover"
-                        @error="portadaDestacadaError = true"
-                      />
-                      <span
-                        class="pointer-events-none absolute inset-y-0 left-0 w-2.5 bg-black/20"
-                        aria-hidden="true"
-                      ></span>
-                    </div>
-                    <div
-                      v-else
-                      class="book-front flex flex-col justify-between p-5"
-                      :style="{ backgroundColor: estiloLibroDestacado.fondoHex }"
+                      <ChevronLeft class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      class="inline-flex h-7 w-7 items-center justify-center rounded-[4px] border border-borde-fuerte bg-superficie text-espresso transition-colors hover:border-midnight hover:bg-papel-alt"
+                      aria-label="Siguiente libro destacado"
+                      @click="siguienteDestacado(true)"
                     >
-                      <div class="flex h-full flex-col justify-between border border-parchment/40 p-4">
-                        <div class="flex items-center justify-between gap-2">
-                          <span class="font-mono text-[0.5625rem] uppercase tracking-[0.14em] text-parchment/85">
-                            {{ libroDestacado.categoria }}
+                      <ChevronRight class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Escenario 3D CSS con transición de carrusel -->
+                <div class="flex min-h-[338px] items-center justify-center overflow-visible">
+                  <Transition
+                    :name="direccionCarrusel === 'siguiente' ? 'vitrina-3d-next' : 'vitrina-3d-prev'"
+                    mode="out-in"
+                  >
+                    <button
+                      v-if="libroDestacado"
+                      :key="libroDestacado.id"
+                      type="button"
+                      class="book-stage group cursor-pointer bg-transparent p-2 text-left focus-visible:outline-midnight"
+                      :aria-label="`Ver ficha de ${libroDestacado.titulo}`"
+                      @click="abrirDetalleLibro(libroDestacado)"
+                    >
+                      <div class="book-3d">
+                        <div class="book-back"></div>
+                        <div class="book-pages"></div>
+                        <div class="book-spine flex items-center justify-center">
+                          <span class="rotate-180 font-mono text-[0.55rem] uppercase tracking-[0.22em] text-parchment/75 [writing-mode:vertical-rl]">
+                            PATOLANDIA
                           </span>
-                          <span class="h-[1px] flex-1 bg-parchment/30"></span>
                         </div>
+                        <div
+                          v-if="libroDestacado.portada_url && !portadaDestacadaError"
+                          class="book-front overflow-hidden bg-papel-alt"
+                        >
+                          <img
+                            :src="libroDestacado.portada_url"
+                            :alt="`Portada de ${libroDestacado.titulo}`"
+                            class="h-full w-full object-cover"
+                            @error="portadaDestacadaError = true"
+                          />
+                          <span
+                            class="pointer-events-none absolute inset-y-0 left-0 w-2.5 bg-black/20"
+                            aria-hidden="true"
+                          ></span>
+                        </div>
+                        <div
+                          v-else
+                          class="book-front flex flex-col justify-between p-5"
+                          :style="{ backgroundColor: estiloLibroDestacado.fondoHex }"
+                        >
+                          <div class="flex h-full flex-col justify-between border border-parchment/40 p-4">
+                            <div class="flex items-center justify-between gap-2">
+                              <span class="font-mono text-[0.5625rem] uppercase tracking-[0.14em] text-parchment/85">
+                                {{ libroDestacado.categoria }}
+                              </span>
+                              <span class="h-[1px] flex-1 bg-parchment/30"></span>
+                            </div>
 
-                        <div class="my-auto text-center">
-                          <p class="font-serif text-2xl font-medium leading-[1.15] text-superficie" style="text-wrap: balance;">
-                            {{ libroDestacado.titulo }}
-                          </p>
-                          <div class="mx-auto mt-3 flex items-center justify-center gap-2" aria-hidden="true">
-                            <span class="h-[1px] w-6 bg-parchment/50"></span>
-                            <span class="h-1 w-1 rotate-45 bg-parchment"></span>
-                            <span class="h-[1px] w-6 bg-parchment/50"></span>
+                            <div class="my-auto text-center">
+                              <p class="font-serif text-2xl font-medium leading-[1.15] text-superficie" style="text-wrap: balance;">
+                                {{ libroDestacado.titulo }}
+                              </p>
+                              <div class="mx-auto mt-3 flex items-center justify-center gap-2" aria-hidden="true">
+                                <span class="h-[1px] w-6 bg-parchment/50"></span>
+                                <span class="h-1 w-1 rotate-45 bg-parchment"></span>
+                                <span class="h-[1px] w-6 bg-parchment/50"></span>
+                              </div>
+                            </div>
+
+                            <div class="border-t border-parchment/30 pt-2.5 text-center">
+                              <p class="font-serif text-xs italic text-parchment">
+                                {{ libroDestacado.autor }}
+                              </p>
+                            </div>
                           </div>
                         </div>
-
-                        <div class="border-t border-parchment/30 pt-2.5 text-center">
-                          <p class="font-serif text-xs italic text-parchment">
-                            {{ libroDestacado.autor }}
-                          </p>
-                        </div>
                       </div>
-                    </div>
-                  </div>
-                </button>
+                    </button>
 
-                <!-- Placeholder elegante mientras carga el catálogo -->
+                    <!-- Placeholder elegante mientras carga el catálogo -->
+                    <div
+                      v-else
+                      key="placeholder"
+                      class="flex h-[318px] w-[216px] items-center justify-center border border-borde bg-papel-alt"
+                    >
+                      <BookOpen class="h-8 w-8 text-mist" :stroke-width="1.5" aria-hidden="true" />
+                    </div>
+                  </Transition>
+                </div>
+
+                <!-- Indicadores del carrusel -->
                 <div
-                  v-else
-                  class="flex h-[318px] w-[216px] items-center justify-center border border-borde bg-papel-alt"
+                  v-if="librosDestacados.length > 1"
+                  class="mt-5 flex items-center justify-center gap-1.5"
+                  role="tablist"
+                  aria-label="Seleccionar libro destacado"
                 >
-                  <BookOpen class="h-8 w-8 text-mist" :stroke-width="1.5" aria-hidden="true" />
+                  <button
+                    v-for="(item, idx) in librosDestacados"
+                    :key="item.id"
+                    type="button"
+                    role="tab"
+                    :aria-selected="idx === indiceDestacado"
+                    :aria-label="`Mostrar ${item.titulo}`"
+                    class="h-1.5 rounded-full transition-all duration-300"
+                    :class="
+                      idx === indiceDestacado
+                        ? 'w-6 bg-midnight'
+                        : 'w-2 bg-borde-fuerte hover:bg-mist'
+                    "
+                    @click="irADestacado(idx)"
+                  />
                 </div>
 
                 <!-- Ficha rápida del libro destacado -->
                 <div
                   v-if="libroDestacado"
-                  class="mt-7 flex w-full items-center justify-between gap-4 border-t border-borde pt-4"
+                  class="mt-5 flex w-full items-center justify-between gap-4 border-t border-borde pt-4"
                 >
                   <div class="min-w-0">
                     <p class="truncate font-serif text-lg font-semibold text-espresso">
                       {{ libroDestacado.titulo }}
                     </p>
-                    <p class="truncate text-xs text-mist">{{ libroDestacado.autor }}</p>
+                    <p class="truncate text-xs text-mist">
+                      {{ libroDestacado.autor }} · {{ libroDestacado.categoria }}
+                    </p>
                   </div>
                   <div class="flex shrink-0 items-center gap-3">
                     <span class="font-mono text-sm font-semibold text-midnight">
@@ -381,7 +599,7 @@ function irASeccion(selector) {
 
           <div class="flex items-center gap-4">
             <span class="font-mono text-xs text-mist">
-              {{ catalogoStore.libros.length }} {{ catalogoStore.libros.length === 1 ? 'título' : 'títulos' }}
+              {{ catalogoStore.paginacion.total }} {{ catalogoStore.paginacion.total === 1 ? 'título' : 'títulos' }}
             </span>
 
             <button
@@ -456,7 +674,7 @@ function irASeccion(selector) {
     </section>
 
     <!-- =====================================================================
-         GRILLA DE CATÁLOGO SIN CAJAS (Directamente sobre #F5EFE4)
+         GRILLA DE CATÁLOGO CON PAGINACIÓN (Directamente sobre #F5EFE4)
          ===================================================================== -->
     <section class="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
       <!-- Skeleton de carga -->
@@ -519,85 +737,158 @@ function irASeccion(selector) {
       </div>
 
       <!-- Grilla editorial limpia directamente sobre el papel -->
-      <div
-        v-else
-        class="grid grid-cols-1 gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-      >
-        <article
-          v-for="libro in catalogoStore.libros"
-          :key="libro.id"
-          class="group flex flex-col"
-        >
-          <button
-            type="button"
-            class="block w-full text-left focus-visible:outline-midnight"
-            :aria-label="`Abrir ficha editorial de ${libro.titulo}`"
-            @click="abrirDetalleLibro(libro)"
+      <template v-else>
+        <div class="grid grid-cols-1 gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <article
+            v-for="libro in catalogoStore.libros"
+            :key="libro.id"
+            class="group flex flex-col"
           >
-            <PortadaLibro
-              :titulo="libro.titulo"
-              :autor="libro.autor"
-              :categoria="libro.categoria"
-              :portada-url="libro.portada_url"
-              tamano="full"
-            />
-          </button>
+            <button
+              type="button"
+              class="block w-full text-left focus-visible:outline-midnight"
+              :aria-label="`Abrir ficha editorial de ${libro.titulo}`"
+              @click="abrirDetalleLibro(libro)"
+            >
+              <PortadaLibro
+                :titulo="libro.titulo"
+                :autor="libro.autor"
+                :categoria="libro.categoria"
+                :portada-url="libro.portada_url"
+                tamano="full"
+              />
+            </button>
 
-          <div class="mt-4 flex flex-1 flex-col justify-between border-t border-borde pt-3.5">
-            <div>
-              <p class="font-mono text-[0.625rem] uppercase tracking-[0.12em] text-mist">
-                {{ libro.categoria }}
-              </p>
+            <div class="mt-4 flex flex-1 flex-col justify-between border-t border-borde pt-3.5">
+              <div>
+                <p class="font-mono text-[0.625rem] uppercase tracking-[0.12em] text-mist">
+                  {{ libro.categoria }}
+                </p>
 
-              <h3 class="mt-1.5 font-serif text-xl font-semibold leading-snug text-espresso">
-                <button
-                  type="button"
-                  class="text-left transition-colors group-hover:text-leather"
-                  @click="abrirDetalleLibro(libro)"
-                >
-                  {{ libro.titulo }}
-                </button>
-              </h3>
+                <h3 class="mt-1.5 font-serif text-xl font-semibold leading-snug text-espresso">
+                  <button
+                    type="button"
+                    class="text-left transition-colors group-hover:text-leather"
+                    @click="abrirDetalleLibro(libro)"
+                  >
+                    {{ libro.titulo }}
+                  </button>
+                </h3>
 
-              <p class="mt-1 text-xs font-medium text-mist">
-                {{ libro.autor }}
-              </p>
-            </div>
+                <p class="mt-1 text-xs font-medium text-mist">
+                  {{ libro.autor }}
+                </p>
+              </div>
 
-            <div class="mt-4 flex items-center justify-between gap-2 pt-1">
-              <span class="font-mono text-sm font-semibold text-espresso">
-                {{ formatearBs(libro.precio_venta) }}
-              </span>
-
-              <div class="flex items-center gap-3 font-mono text-[0.6875rem]">
-                <span
-                  class="inline-flex items-center gap-1"
-                  :class="libro.stock_venta > 0 ? 'text-exito' : 'text-alerta'"
-                >
-                  <span
-                    class="h-1.5 w-1.5 rounded-full"
-                    :class="libro.stock_venta > 0 ? 'bg-exito' : 'bg-alerta'"
-                    aria-hidden="true"
-                  ></span>
-                  <span>Venta</span>
+              <div class="mt-4 flex items-center justify-between gap-2 pt-1">
+                <span class="font-mono text-sm font-semibold text-espresso">
+                  {{ formatearBs(libro.precio_venta) }}
                 </span>
 
-                <span
-                  class="inline-flex items-center gap-1"
-                  :class="libro.stock_sala > 0 ? 'text-leather' : 'text-mist'"
-                >
+                <div class="flex items-center gap-3 font-mono text-[0.6875rem]">
                   <span
-                    class="h-1.5 w-1.5 rounded-full"
-                    :class="libro.stock_sala > 0 ? 'bg-leather' : 'bg-mist/50'"
-                    aria-hidden="true"
-                  ></span>
-                  <span>Sala</span>
-                </span>
+                    class="inline-flex items-center gap-1"
+                    :class="libro.stock_venta > 0 ? 'text-exito' : 'text-alerta'"
+                  >
+                    <span
+                      class="h-1.5 w-1.5 rounded-full"
+                      :class="libro.stock_venta > 0 ? 'bg-exito' : 'bg-alerta'"
+                      aria-hidden="true"
+                    ></span>
+                    <span>Venta</span>
+                  </span>
+
+                  <span
+                    class="inline-flex items-center gap-1"
+                    :class="libro.stock_sala > 0 ? 'text-leather' : 'text-mist'"
+                  >
+                    <span
+                      class="h-1.5 w-1.5 rounded-full"
+                      :class="libro.stock_sala > 0 ? 'bg-leather' : 'bg-mist/50'"
+                      aria-hidden="true"
+                    ></span>
+                    <span>Sala</span>
+                  </span>
+                </div>
               </div>
             </div>
+          </article>
+        </div>
+
+        <!-- Barra de paginación editorial -->
+        <nav
+          aria-label="Paginación del catálogo"
+          class="mt-12 flex flex-col items-center justify-between gap-4 border-t border-borde pt-6 sm:flex-row"
+        >
+          <div class="flex flex-wrap items-center gap-3 font-mono text-xs text-mist">
+            <span>
+              Mostrando {{ catalogoStore.paginacion.from }}–{{ catalogoStore.paginacion.to }} de {{ catalogoStore.paginacion.total }} títulos
+            </span>
+            <label class="inline-flex items-center gap-1.5">
+              <span>Por página:</span>
+              <select
+                :value="catalogoStore.paginacion.per_page"
+                aria-label="Títulos por página"
+                class="rounded-[4px] border border-borde-fuerte bg-superficie px-2 py-1 font-mono text-xs text-espresso"
+                @change="cambiarPorPagina"
+              >
+                <option :value="8">8</option>
+                <option :value="12">12</option>
+                <option :value="16">16</option>
+                <option :value="24">24</option>
+              </select>
+            </label>
           </div>
-        </article>
-      </div>
+
+          <div v-if="catalogoStore.paginacion.last_page > 1" class="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              :disabled="catalogoStore.paginacion.current_page <= 1"
+              class="btn-secundario px-2.5 py-1.5 text-xs"
+              aria-label="Página anterior"
+              @click="irAPagina(catalogoStore.paginacion.current_page - 1)"
+            >
+              <ChevronLeft class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+              <span>Anterior</span>
+            </button>
+
+            <template v-for="(item, idx) in paginasVisibles" :key="`cat-pag-${idx}-${item}`">
+              <span
+                v-if="item === '...'"
+                class="px-2 font-mono text-xs text-mist"
+                aria-hidden="true"
+              >
+                …
+              </span>
+              <button
+                v-else
+                type="button"
+                class="min-w-[2rem] rounded-[4px] border px-2.5 py-1.5 font-mono text-xs font-medium transition-colors"
+                :class="
+                  item === catalogoStore.paginacion.current_page
+                    ? 'border-midnight bg-midnight text-superficie'
+                    : 'border-borde-fuerte bg-superficie text-espresso hover:border-espresso hover:bg-papel-alt'
+                "
+                :aria-current="item === catalogoStore.paginacion.current_page ? 'page' : undefined"
+                @click="irAPagina(item)"
+              >
+                {{ item }}
+              </button>
+            </template>
+
+            <button
+              type="button"
+              :disabled="catalogoStore.paginacion.current_page >= catalogoStore.paginacion.last_page"
+              class="btn-secundario px-2.5 py-1.5 text-xs"
+              aria-label="Página siguiente"
+              @click="irAPagina(catalogoStore.paginacion.current_page + 1)"
+            >
+              <span>Siguiente</span>
+              <ChevronRight class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+            </button>
+          </div>
+        </nav>
+      </template>
     </section>
 
     <!-- =====================================================================

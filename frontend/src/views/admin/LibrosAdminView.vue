@@ -1,6 +1,18 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { AlertCircle, CheckCircle2, ImagePlus, Pencil, Plus, Search, Sparkles, Trash2, X } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ImagePlus,
+  Pencil,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-vue-next'
 import PortadaLibro from '../../components/PortadaLibro.vue'
 import api, { extraerMensajeError } from '../../services/api'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
@@ -10,6 +22,15 @@ const libros = ref([])
 const cargando = ref(false)
 const busqueda = ref('')
 const categoriaFiltro = ref('')
+
+const paginacion = reactive({
+  current_page: 1,
+  last_page: 1,
+  per_page: 10,
+  total: 0,
+  from: 0,
+  to: 0,
+})
 
 const errorGeneral = ref('')
 const mensajeExito = ref('')
@@ -35,6 +56,7 @@ const categoriasBase = [
   'Historia y Filosofía',
   'Negocios y Economía',
 ]
+const categoriasRegistradas = ref(new Set(categoriasBase))
 
 const form = reactive({
   isbn: '',
@@ -54,38 +76,119 @@ const previewPortadaActiva = computed(() => {
   return form.portada_url.trim() || null
 })
 
-const categoriasDisponibles = computed(() => {
-  const set = new Set(categoriasBase)
-  for (const l of libros.value) {
-    if (l.categoria) set.add(l.categoria)
+const categoriasDisponibles = computed(() => Array.from(categoriasRegistradas.value))
+
+const paginasVisibles = computed(() => {
+  const total = paginacion.last_page
+  const actual = paginacion.current_page
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, idx) => idx + 1)
   }
-  return Array.from(set)
+
+  const paginas = [1]
+  const inicio = Math.max(2, actual - 1)
+  const fin = Math.min(total - 1, actual + 1)
+
+  if (inicio > 2) paginas.push('...')
+  for (let p = inicio; p <= fin; p += 1) {
+    paginas.push(p)
+  }
+  if (fin < total - 1) paginas.push('...')
+  paginas.push(total)
+
+  return paginas
 })
 
-const librosFiltrados = computed(() => {
-  const q = busqueda.value.trim().toLowerCase()
-  return libros.value.filter((libro) => {
-    if (categoriaFiltro.value && libro.categoria !== categoriaFiltro.value) return false
-    if (!q) return true
-    return (
-      libro.titulo.toLowerCase().includes(q) ||
-      libro.autor.toLowerCase().includes(q) ||
-      libro.isbn.toLowerCase().includes(q)
-    )
-  })
-})
+let debounceTimer = null
+let solicitudActual = 0
+let controladorActual = null
 
-async function cargarLibros() {
+async function cargarLibros(pagina = paginacion.current_page) {
+  solicitudActual += 1
+  const miSolicitud = solicitudActual
+
+  if (controladorActual) {
+    controladorActual.abort()
+  }
+  controladorActual = new AbortController()
+
   cargando.value = true
   errorGeneral.value = ''
+
+  const paginaSolicitada = Math.max(1, Number(pagina) || 1)
+  const params = {
+    per_page: paginacion.per_page,
+    page: paginaSolicitada,
+  }
+  if (busqueda.value.trim()) {
+    params.q = busqueda.value.trim()
+  }
+  if (categoriaFiltro.value) {
+    params.categoria = categoriaFiltro.value
+  }
+
   try {
-    const { data } = await api.get('/libros')
-    libros.value = Array.isArray(data) ? data : []
+    const { data } = await api.get('/libros', {
+      params,
+      signal: controladorActual.signal,
+    })
+
+    if (miSolicitud !== solicitudActual) return
+
+    if (Array.isArray(data)) {
+      libros.value = data
+      paginacion.current_page = 1
+      paginacion.last_page = 1
+      paginacion.total = data.length
+      paginacion.from = data.length > 0 ? 1 : 0
+      paginacion.to = data.length
+    } else if (data && Array.isArray(data.data)) {
+      libros.value = data.data
+      paginacion.current_page = Number(data.current_page) || paginaSolicitada
+      paginacion.last_page = Math.max(1, Number(data.last_page) || 1)
+      paginacion.per_page = Number(data.per_page) || paginacion.per_page
+      paginacion.total = Number(data.total) || data.data.length
+      paginacion.from = Number(data.from) || (data.data.length > 0 ? 1 : 0)
+      paginacion.to = Number(data.to) || data.data.length
+    } else {
+      libros.value = []
+    }
+
+    for (const l of libros.value) {
+      if (l?.categoria) categoriasRegistradas.value.add(l.categoria)
+    }
   } catch (err) {
+    if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || miSolicitud !== solicitudActual) {
+      return
+    }
     errorGeneral.value = extraerMensajeError(err, 'No se pudo cargar el inventario de libros.')
   } finally {
-    cargando.value = false
+    if (miSolicitud === solicitudActual) {
+      cargando.value = false
+    }
   }
+}
+
+watch(busqueda, () => {
+  clearTimeout(debounceTimer)
+  debounceTimer = setTimeout(() => {
+    cargarLibros(1)
+  }, 240)
+})
+
+watch(categoriaFiltro, () => {
+  cargarLibros(1)
+})
+
+function irAPagina(pagina) {
+  if (typeof pagina !== 'number' || pagina < 1 || pagina > paginacion.last_page) return
+  if (pagina === paginacion.current_page) return
+  cargarLibros(pagina)
+}
+
+function cambiarPorPagina(event) {
+  paginacion.per_page = Number(event.target.value) || 10
+  cargarLibros(1)
 }
 
 function limpiarEstadoPortada() {
@@ -198,11 +301,12 @@ async function guardarLibro() {
   guardando.value = true
 
   const tituloLimpio = form.titulo.trim()
+  const categoriaLimpia = form.categoria.trim()
   const formData = new FormData()
   formData.append('isbn', form.isbn.trim())
   formData.append('titulo', tituloLimpio)
   formData.append('autor', form.autor.trim())
-  formData.append('categoria', form.categoria.trim())
+  formData.append('categoria', categoriaLimpia)
   formData.append('descripcion', form.descripcion.trim())
   formData.append('precio_venta', String(Number(form.precio_venta)))
   formData.append('stock_venta', String(Number(form.stock_venta)))
@@ -230,8 +334,11 @@ async function guardarLibro() {
       })
       mensajeExito.value = `Libro "${tituloLimpio}" creado correctamente.`
     }
+    if (categoriaLimpia) {
+      categoriasRegistradas.value.add(categoriaLimpia)
+    }
     await cerrarDialogo(dialogFormRef.value, limpiarEstadoPortada)
-    await cargarLibros()
+    await cargarLibros(modoEdicion.value ? paginacion.current_page : 1)
   } catch (err) {
     errorModal.value = extraerMensajeError(err, 'No se pudo guardar el libro.')
   } finally {
@@ -263,17 +370,25 @@ async function confirmarEliminar() {
   try {
     await api.delete(`/libros/${objetivo.id}`)
     mensajeExito.value = `Libro "${objetivo.titulo}" eliminado.`
-    await cargarLibros()
+    const paginaObjetivo =
+      libros.value.length <= 1 && paginacion.current_page > 1
+        ? paginacion.current_page - 1
+        : paginacion.current_page
+    await cargarLibros(paginaObjetivo)
   } catch (err) {
     errorGeneral.value = extraerMensajeError(err, 'No se pudo eliminar el libro.')
   }
 }
 
 onMounted(() => {
-  cargarLibros()
+  cargarLibros(1)
 })
 
 onBeforeUnmount(() => {
+  clearTimeout(debounceTimer)
+  if (controladorActual) {
+    controladorActual.abort()
+  }
   limpiarEstadoPortada()
 })
 </script>
@@ -341,14 +456,14 @@ onBeforeUnmount(() => {
     </section>
 
     <section class="panel-editorial overflow-hidden">
-      <div class="flex items-center justify-between border-b border-borde px-5 py-3.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-borde px-5 py-3.5">
         <h2 id="tabla-admin-libros-titulo" class="font-serif text-xl font-semibold text-espresso">
           Inventario registrado
         </h2>
-        <span class="font-mono text-xs text-mist">{{ librosFiltrados.length }} títulos</span>
+        <span class="font-mono text-xs text-mist">{{ paginacion.total }} títulos</span>
       </div>
 
-      <div tabindex="0" role="region" aria-labelledby="tabla-admin-libros-titulo" class="tabla-wrapper">
+      <div tabindex="0" role="region" aria-labelledby="tabla-admin-libros-titulo" class="tabla-wrapper-paginada">
         <table class="tabla-operativa">
           <thead>
             <tr>
@@ -365,10 +480,10 @@ onBeforeUnmount(() => {
             <tr v-if="cargando">
               <td colspan="7" class="py-8 text-center font-mono text-xs text-mist">Cargando libros...</td>
             </tr>
-            <tr v-else-if="librosFiltrados.length === 0">
+            <tr v-else-if="libros.length === 0">
               <td colspan="7" class="py-8 text-center text-sm text-mist">No hay libros para mostrar.</td>
             </tr>
-            <tr v-for="libro in librosFiltrados" :key="libro.id">
+            <tr v-for="libro in libros" :key="libro.id">
               <td class="whitespace-nowrap font-mono text-xs text-mist">{{ libro.isbn }}</td>
               <td>
                 <div class="flex items-center gap-3">
@@ -433,6 +548,81 @@ onBeforeUnmount(() => {
           </tbody>
         </table>
       </div>
+
+      <!-- Paginación de la tabla de administración -->
+      <nav
+        v-if="paginacion.total > 0"
+        aria-label="Paginación de libros"
+        class="flex flex-col items-center justify-between gap-3 border-t border-borde bg-papel px-5 py-3.5 sm:flex-row"
+      >
+        <div class="flex flex-wrap items-center gap-3 font-mono text-xs text-mist">
+          <span>
+            Mostrando {{ paginacion.from }}–{{ paginacion.to }} de {{ paginacion.total }} libros
+          </span>
+          <label class="inline-flex items-center gap-1.5">
+            <span>Filas:</span>
+            <select
+              :value="paginacion.per_page"
+              aria-label="Libros por página"
+              class="rounded-[4px] border border-borde-fuerte bg-superficie px-2 py-1 font-mono text-xs text-espresso"
+              @change="cambiarPorPagina"
+            >
+              <option :value="10">10</option>
+              <option :value="15">15</option>
+              <option :value="25">25</option>
+            </select>
+          </label>
+        </div>
+
+        <div v-if="paginacion.last_page > 1" class="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            :disabled="paginacion.current_page <= 1 || cargando"
+            class="btn-secundario px-2.5 py-1 text-xs"
+            aria-label="Página anterior"
+            @click="irAPagina(paginacion.current_page - 1)"
+          >
+            <ChevronLeft class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+            <span>Anterior</span>
+          </button>
+
+          <template v-for="(item, idx) in paginasVisibles" :key="`admin-pag-${idx}-${item}`">
+            <span
+              v-if="item === '...'"
+              class="px-2 font-mono text-xs text-mist"
+              aria-hidden="true"
+            >
+              …
+            </span>
+            <button
+              v-else
+              type="button"
+              :disabled="cargando"
+              class="min-w-[1.9rem] rounded-[4px] border px-2 py-1 font-mono text-xs font-medium transition-colors"
+              :class="
+                item === paginacion.current_page
+                  ? 'border-midnight bg-midnight text-superficie'
+                  : 'border-borde-fuerte bg-superficie text-espresso hover:border-espresso hover:bg-papel-alt'
+              "
+              :aria-current="item === paginacion.current_page ? 'page' : undefined"
+              @click="irAPagina(item)"
+            >
+              {{ item }}
+            </button>
+          </template>
+
+          <button
+            type="button"
+            :disabled="paginacion.current_page >= paginacion.last_page || cargando"
+            class="btn-secundario px-2.5 py-1 text-xs"
+            aria-label="Página siguiente"
+            @click="irAPagina(paginacion.current_page + 1)"
+          >
+            <span>Siguiente</span>
+            <ChevronRight class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+          </button>
+        </div>
+      </nav>
     </section>
 
     <!-- Modal Crear / Editar Libro -->
