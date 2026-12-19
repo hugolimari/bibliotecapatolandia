@@ -59,6 +59,127 @@ export function formatearFechaHora(iso) {
 }
 
 /**
+ * Formatea únicamente la hora local corta en español (ej. "10:54 a. m.").
+ *
+ * @param {string | null | undefined} iso
+ * @returns {string}
+ */
+export function formatearHora(iso) {
+  if (!iso) return '—'
+  const fecha = new Date(iso)
+  if (Number.isNaN(fecha.getTime())) return String(iso)
+  return new Intl.DateTimeFormat('es-BO', {
+    timeStyle: 'short',
+  }).format(fecha)
+}
+
+/**
+ * Describe la fecha límite de vigencia de un pase (ej. "hoy hasta 11:59 p. m.").
+ *
+ * @param {string | null | undefined} iso
+ * @param {number} [referenciaMs]
+ * @returns {string}
+ */
+export function formatearLimiteVigencia(iso, referenciaMs = Date.now()) {
+  if (!iso) return '—'
+  const fecha = new Date(iso)
+  if (Number.isNaN(fecha.getTime())) return String(iso)
+  const ref = new Date(referenciaMs)
+  const mismoDia =
+    fecha.getFullYear() === ref.getFullYear() &&
+    fecha.getMonth() === ref.getMonth() &&
+    fecha.getDate() === ref.getDate()
+  return mismoDia ? `hoy hasta ${formatearHora(iso)}` : `hasta ${formatearFechaHora(iso)}`
+}
+
+/**
+ * Formatea una duración en segundos como MM:SS o H:MM:SS.
+ *
+ * @param {number} segundos
+ * @returns {string}
+ */
+export function formatearCuentaRegresiva(segundos) {
+  const total = Math.max(0, Math.floor(Number(segundos) || 0))
+  const horas = Math.floor(total / 3600)
+  const mins = Math.floor((total % 3600) / 60)
+  const segs = total % 60
+  const mm = String(mins).padStart(2, '0')
+  const ss = String(segs).padStart(2, '0')
+  return horas > 0 ? `${horas}:${mm}:${ss}` : `${mm}:${ss}`
+}
+
+export const UMBRAL_POCO_TIEMPO_MIN = 10
+
+/**
+ * Calcula en vivo el consumo, tiempo restante y alertas de un pase por hora.
+ *
+ * @param {Record<string, any> | null | undefined} pase
+ * @param {number} [ahoraMs]
+ * @returns {{
+ *   totales: number,
+ *   consumidosMin: number,
+ *   restantesMin: number,
+ *   restantesSeg: number,
+ *   porcentaje: number,
+ *   pocoTiempo: boolean,
+ *   agotado: boolean,
+ *   finEstimadoIso: string | null,
+ * } | null}
+ */
+export function calcularTiempoPase(pase, ahoraMs = Date.now()) {
+  if (!pase || pase.tipo !== 'por_hora' || !pase.minutos_totales) {
+    return null
+  }
+
+  const totales = Math.max(1, Number(pase.minutos_totales))
+  const baseConsumidos = Math.max(0, Number(pase.minutos_consumidos ?? 0))
+
+  if (pase.estado === 'activo' && pase.ultima_entrada_at) {
+    const entradaMs = new Date(pase.ultima_entrada_at).getTime()
+    if (!Number.isNaN(entradaMs)) {
+      const transcurridosSeg = Math.max(0, Math.floor((ahoraMs - entradaMs) / 1000))
+      const consumidosMin = Math.min(totales, baseConsumidos + Math.floor(transcurridosSeg / 60))
+      const restantesAlEntrarMin = Math.max(0, totales - baseConsumidos)
+      const finPorMinutosMs = entradaMs + restantesAlEntrarMin * 60_000
+      const finVigenciaRaw = pase.fecha_fin_vigencia ? new Date(pase.fecha_fin_vigencia).getTime() : Number.POSITIVE_INFINITY
+      const finVigenciaMs = Number.isNaN(finVigenciaRaw) ? Number.POSITIVE_INFINITY : finVigenciaRaw
+      const finEfectivoMs = Math.min(finPorMinutosMs, finVigenciaMs)
+      const restantesSeg = Math.max(0, Math.ceil((finEfectivoMs - ahoraMs) / 1000))
+      const restantesMin = Math.ceil(restantesSeg / 60)
+      const agotado = restantesSeg <= 0
+      const pocoTiempo = !agotado && restantesSeg <= UMBRAL_POCO_TIEMPO_MIN * 60
+      const porcentaje = Math.min(100, Math.max(0, Math.round(((totales * 60 - restantesSeg) / (totales * 60)) * 100)))
+
+      return {
+        totales,
+        consumidosMin,
+        restantesMin,
+        restantesSeg,
+        porcentaje,
+        pocoTiempo,
+        agotado,
+        finEstimadoIso: Number.isFinite(finEfectivoMs) ? new Date(finEfectivoMs).toISOString() : null,
+      }
+    }
+  }
+
+  const consumidosMin = Math.min(totales, baseConsumidos)
+  const restantesMin = Math.max(0, totales - consumidosMin)
+  const porcentaje = Math.min(100, Math.max(0, Math.round((consumidosMin / totales) * 100)))
+
+  return {
+    totales,
+    consumidosMin,
+    restantesMin,
+    restantesSeg: restantesMin * 60,
+    porcentaje,
+    pocoTiempo: false,
+    agotado: pase.estado === 'expirado',
+    finEstimadoIso: null,
+  }
+}
+
+/**
  * Formatea una fecha YYYY-MM-DD a formato corto local.
  *
  * @param {string | null | undefined} fechaStr
@@ -99,7 +220,7 @@ export const TARIFAS_SALA = {
     label: 'Por hora',
     precio: '10.00',
     descripcion: 'Acceso inmediato a sala y consulta de ejemplares',
-    detalleCorto: 'Activación el mismo día',
+    detalleCorto: 'Pausable · usar el mismo día',
   },
   por_dia: {
     label: 'Por día',

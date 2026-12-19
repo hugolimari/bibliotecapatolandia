@@ -75,7 +75,9 @@ CREATE TABLE IF NOT EXISTS cajas (
     monto_inicial NUMERIC(10, 2) NOT NULL,
     monto_esperado NUMERIC(10, 2),
     monto_final_declarado NUMERIC(10, 2),
-    abierta BOOLEAN NOT NULL DEFAULT true
+    abierta BOOLEAN NOT NULL DEFAULT true,
+    fuera_de_turno BOOLEAN NOT NULL DEFAULT false,
+    observacion_apertura VARCHAR(255)
 );
 
 -- Un empleado solo puede mantener una caja abierta a la vez

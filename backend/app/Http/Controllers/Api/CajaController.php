@@ -31,9 +31,12 @@ class CajaController extends Controller
 
     public function abrir(AbrirCajaRequest $request): JsonResponse
     {
+        $observacion = $request->validated('observacion_apertura');
+
         $caja = $this->cajaService->abrir(
             $request->user(),
-            (string) $request->validated('monto_inicial')
+            (string) $request->validated('monto_inicial'),
+            is_string($observacion) ? $observacion : null
         );
 
         return response()->json($caja, Response::HTTP_CREATED);

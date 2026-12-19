@@ -17,6 +17,19 @@ import PortadaLibro from '../../components/PortadaLibro.vue'
 import api, { extraerMensajeError } from '../../services/api'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
 import { formatearBs } from '../../utils/format'
+import {
+  LIMITE_SINOPSIS_LIBRO,
+  LIMITE_TITULO_LIBRO,
+  MENSAJE_AUTOR_LIBRO,
+  MENSAJE_ISBN,
+  MENSAJE_TITULO_LIBRO,
+  PATRON_AUTOR_LIBRO,
+  PATRON_TITULO_LIBRO,
+  aplicarSanitizacionInput,
+  esIsbnValido,
+  sanitizarAutorLibro,
+  sanitizarIsbn,
+} from '../../utils/validacion'
 
 const libros = ref([])
 const cargando = ref(false)
@@ -37,11 +50,19 @@ const mensajeExito = ref('')
 
 const dialogFormRef = ref(null)
 const dialogEliminarRef = ref(null)
+const dialogStockRef = ref(null)
 const modoEdicion = ref(false)
 const libroEditandoId = ref(null)
 const libroAEliminar = ref(null)
+const libroStock = ref(null)
 const guardando = ref(false)
+const guardandoStock = ref(false)
 const errorModal = ref('')
+const errorStock = ref('')
+const formStock = reactive({
+  cantidad_venta: 0,
+  cantidad_sala: 0,
+})
 const inputPortadaRef = ref(null)
 const archivoPortada = ref(null)
 const previewArchivoUrl = ref('')
@@ -62,7 +83,7 @@ const form = reactive({
   isbn: '',
   titulo: '',
   autor: '',
-  categoria: 'Programación',
+  categoria: '',
   descripcion: '',
   portada_url: '',
   precio_venta: '0.00',
@@ -77,6 +98,20 @@ const previewPortadaActiva = computed(() => {
 })
 
 const categoriasDisponibles = computed(() => Array.from(categoriasRegistradas.value))
+
+const cantidadVentaNormalizada = computed(() => {
+  const n = Number(formStock.cantidad_venta)
+  return Number.isInteger(n) && n > 0 ? n : 0
+})
+
+const cantidadSalaNormalizada = computed(() => {
+  const n = Number(formStock.cantidad_sala)
+  return Number.isInteger(n) && n > 0 ? n : 0
+})
+
+const totalExistenciasAAgregar = computed(
+  () => cantidadVentaNormalizada.value + cantidadSalaNormalizada.value,
+)
 
 const paginasVisibles = computed(() => {
   const total = paginacion.last_page
@@ -212,7 +247,7 @@ function abrirModalCrear() {
   form.isbn = ''
   form.titulo = ''
   form.autor = ''
-  form.categoria = 'Programación'
+  form.categoria = ''
   form.descripcion = ''
   form.portada_url = ''
   form.precio_venta = '0.00'
@@ -229,7 +264,10 @@ function abrirModalEditar(libro) {
   form.isbn = libro.isbn
   form.titulo = libro.titulo
   form.autor = libro.autor
-  form.categoria = libro.categoria
+  if (libro.categoria) {
+    categoriasRegistradas.value.add(libro.categoria)
+  }
+  form.categoria = libro.categoria || ''
   form.descripcion = libro.descripcion || ''
   form.portada_url = libro.portada_url || ''
   form.precio_venta = String(libro.precio_venta)
@@ -274,6 +312,10 @@ async function buscarPortadaPorIsbn() {
     mensajeBusquedaPortada.value = 'Ingresa primero el ISBN del libro.'
     return
   }
+  if (!esIsbnValido(isbn)) {
+    mensajeBusquedaPortada.value = MENSAJE_ISBN
+    return
+  }
 
   buscandoPortada.value = true
   mensajeBusquedaPortada.value = ''
@@ -295,15 +337,23 @@ async function buscarPortadaPorIsbn() {
   }
 }
 
+
 async function guardarLibro() {
   errorModal.value = ''
   mensajeExito.value = ''
+
+  const isbnLimpio = form.isbn.trim()
+  if (!esIsbnValido(isbnLimpio)) {
+    errorModal.value = MENSAJE_ISBN
+    return
+  }
+
   guardando.value = true
 
   const tituloLimpio = form.titulo.trim()
   const categoriaLimpia = form.categoria.trim()
   const formData = new FormData()
-  formData.append('isbn', form.isbn.trim())
+  formData.append('isbn', isbnLimpio)
   formData.append('titulo', tituloLimpio)
   formData.append('autor', form.autor.trim())
   formData.append('categoria', categoriaLimpia)
@@ -350,6 +400,65 @@ function abrirConfirmacionEliminar(libro) {
   libroAEliminar.value = libro
   errorGeneral.value = ''
   abrirDialogo(dialogEliminarRef.value)
+}
+
+function abrirModalStock(libro) {
+  libroStock.value = libro
+  formStock.cantidad_venta = 0
+  formStock.cantidad_sala = 0
+  errorStock.value = ''
+  errorGeneral.value = ''
+  abrirDialogo(dialogStockRef.value)
+}
+
+function limpiarEstadoStock() {
+  libroStock.value = null
+  formStock.cantidad_venta = 0
+  formStock.cantidad_sala = 0
+  errorStock.value = ''
+}
+
+function cerrarModalStock() {
+  cerrarDialogo(dialogStockRef.value, limpiarEstadoStock)
+}
+
+async function guardarExistencias() {
+  if (!libroStock.value) return
+  const venta = Number(formStock.cantidad_venta)
+  const sala = Number(formStock.cantidad_sala)
+
+  if (!Number.isInteger(venta) || venta < 0 || !Number.isInteger(sala) || sala < 0) {
+    errorStock.value = 'Ingresa solo números enteros mayores o iguales a 0.'
+    return
+  }
+  if (venta + sala <= 0) {
+    errorStock.value = 'Debes ingresar al menos una unidad para venta o sala.'
+    return
+  }
+
+  const objetivo = libroStock.value
+  errorStock.value = ''
+  mensajeExito.value = ''
+  guardandoStock.value = true
+
+  try {
+    await api.post(`/libros/${objetivo.id}/existencias`, {
+      cantidad_venta: venta,
+      cantidad_sala: sala,
+    })
+
+    const partes = []
+    if (venta > 0) partes.push(`+${venta} venta`)
+    if (sala > 0) partes.push(`+${sala} sala`)
+    mensajeExito.value = `Existencias de "${objetivo.titulo}" actualizadas (${partes.join(', ')}).`
+
+    await cerrarDialogo(dialogStockRef.value, limpiarEstadoStock)
+    await cargarLibros(paginacion.current_page)
+  } catch (err) {
+    errorStock.value = extraerMensajeError(err, 'No se pudieron agregar las existencias.')
+  } finally {
+    guardandoStock.value = false
+  }
 }
 
 function limpiarLibroAEliminar() {
@@ -528,6 +637,15 @@ onBeforeUnmount(() => {
                 <div class="inline-flex gap-1.5">
                   <button
                     type="button"
+                    class="btn-secundario gap-1 px-2 py-1 text-xs"
+                    :aria-label="`Agregar existencias a ${libro.titulo}`"
+                    @click="abrirModalStock(libro)"
+                  >
+                    <Plus class="h-3.5 w-3.5 text-exito" :stroke-width="2.25" aria-hidden="true" />
+                    <span>Stock</span>
+                  </button>
+                  <button
+                    type="button"
                     class="btn-secundario px-2.5 py-1 text-xs"
                     @click="abrirModalEditar(libro)"
                   >
@@ -661,42 +779,88 @@ onBeforeUnmount(() => {
               id="libro-isbn"
               v-model="form.isbn"
               type="text"
+              minlength="10"
               maxlength="30"
+              placeholder="Ej. 978-99954-18-21-2"
+              :title="MENSAJE_ISBN"
               required
               autofocus
               class="input-editorial font-mono"
+              @input="aplicarSanitizacionInput($event, sanitizarIsbn, (v) => (form.isbn = v))"
             />
           </div>
           <div>
             <label for="libro-categoria" class="label-editorial">Categoría</label>
-            <input
+            <select
               id="libro-categoria"
               v-model="form.categoria"
-              list="categorias-libro-list"
-              type="text"
-              maxlength="100"
               required
               class="input-editorial"
-            />
-            <datalist id="categorias-libro-list">
-              <option v-for="cat in categoriasDisponibles" :key="cat" :value="cat" />
-            </datalist>
+              :class="!form.categoria ? 'text-mist' : ''"
+            >
+              <option value="" disabled hidden>Selecciona una categoría</option>
+              <option
+                v-for="cat in categoriasDisponibles"
+                :key="cat"
+                :value="cat"
+                class="text-espresso"
+              >
+                {{ cat }}
+              </option>
+            </select>
           </div>
         </div>
 
         <div>
-          <label for="libro-titulo" class="label-editorial">Título</label>
-          <input id="libro-titulo" v-model="form.titulo" type="text" maxlength="200" required class="input-editorial" />
+          <div class="flex items-center justify-between gap-2">
+            <label for="libro-titulo" class="label-editorial">Título</label>
+            <span class="font-mono text-[0.6875rem] text-mist">
+              {{ form.titulo.length }}/{{ LIMITE_TITULO_LIBRO }}
+            </span>
+          </div>
+          <input
+            id="libro-titulo"
+            v-model="form.titulo"
+            type="text"
+            minlength="1"
+            :maxlength="LIMITE_TITULO_LIBRO"
+            :pattern="PATRON_TITULO_LIBRO"
+            :title="MENSAJE_TITULO_LIBRO"
+            required
+            class="input-editorial"
+          />
         </div>
 
         <div>
           <label for="libro-autor" class="label-editorial">Autor</label>
-          <input id="libro-autor" v-model="form.autor" type="text" maxlength="150" required class="input-editorial" />
+          <input
+            id="libro-autor"
+            v-model="form.autor"
+            type="text"
+            minlength="2"
+            maxlength="150"
+            :pattern="PATRON_AUTOR_LIBRO"
+            :title="MENSAJE_AUTOR_LIBRO"
+            required
+            class="input-editorial"
+            @input="aplicarSanitizacionInput($event, sanitizarAutorLibro, (v) => (form.autor = v))"
+          />
         </div>
 
         <div>
-          <label for="libro-desc" class="label-editorial">Sinopsis</label>
-          <textarea id="libro-desc" v-model="form.descripcion" rows="3" class="input-editorial"></textarea>
+          <div class="flex items-center justify-between gap-2">
+            <label for="libro-desc" class="label-editorial">Sinopsis</label>
+            <span class="font-mono text-[0.6875rem] text-mist">
+              {{ form.descripcion.length }}/{{ LIMITE_SINOPSIS_LIBRO }}
+            </span>
+          </div>
+          <textarea
+            id="libro-desc"
+            v-model="form.descripcion"
+            rows="3"
+            :maxlength="LIMITE_SINOPSIS_LIBRO"
+            class="input-editorial"
+          ></textarea>
         </div>
 
         <div class="rounded-[4px] border border-borde bg-papel p-3.5">
@@ -818,6 +982,99 @@ onBeforeUnmount(() => {
           </button>
           <button type="submit" :disabled="guardando" class="btn-primario">
             {{ guardando ? 'Guardando...' : modoEdicion ? 'Guardar cambios' : 'Crear libro' }}
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Modal Agregar Existencias -->
+    <dialog
+      ref="dialogStockRef"
+      closedby="any"
+      aria-labelledby="dialog-stock-libro-titulo"
+      class="dialog-editorial"
+      style="--dialog-max-w: 28rem"
+      @cancel="manejarCancelDialogo($event, dialogStockRef, limpiarEstadoStock)"
+      @click="manejarClickBackdrop($event, dialogStockRef, limpiarEstadoStock)"
+    >
+      <div class="flex items-center justify-between border-b border-borde pb-3">
+        <h2 id="dialog-stock-libro-titulo" class="font-serif text-2xl font-semibold text-espresso">
+          Agregar existencias
+        </h2>
+        <button
+          type="button"
+          class="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-borde-fuerte text-espresso hover:bg-papel-alt"
+          aria-label="Cerrar"
+          @click="cerrarModalStock"
+        >
+          <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div v-if="libroStock" class="mt-3 rounded-[2px] border border-borde bg-papel px-3 py-2.5">
+        <p class="font-semibold text-espresso">{{ libroStock.titulo }}</p>
+        <p class="mt-0.5 text-xs text-mist">
+          {{ libroStock.autor }} · <span class="font-mono">{{ libroStock.isbn }}</span>
+        </p>
+      </div>
+
+      <div v-if="errorStock" role="alert" class="alerta-error mt-3 px-3 py-2 text-xs">
+        {{ errorStock }}
+      </div>
+
+      <form class="mt-4 space-y-4" @submit.prevent="guardarExistencias">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label for="stock-agregar-venta" class="label-editorial">Agregar a venta</label>
+            <input
+              id="stock-agregar-venta"
+              v-model.number="formStock.cantidad_venta"
+              type="number"
+              min="0"
+              max="1000000"
+              step="1"
+              autofocus
+              class="input-editorial font-mono"
+              @focus="$event.target.select()"
+            />
+            <p v-if="libroStock" class="mt-1 font-mono text-[0.6875rem] text-mist">
+              Actual: {{ libroStock.stock_venta }}
+              <span v-if="cantidadVentaNormalizada > 0" class="font-semibold text-exito">
+                → {{ Number(libroStock.stock_venta) + cantidadVentaNormalizada }}
+              </span>
+            </p>
+          </div>
+          <div>
+            <label for="stock-agregar-sala" class="label-editorial">Agregar a sala</label>
+            <input
+              id="stock-agregar-sala"
+              v-model.number="formStock.cantidad_sala"
+              type="number"
+              min="0"
+              max="1000000"
+              step="1"
+              class="input-editorial font-mono"
+              @focus="$event.target.select()"
+            />
+            <p v-if="libroStock" class="mt-1 font-mono text-[0.6875rem] text-mist">
+              Actual: {{ libroStock.stock_sala }}
+              <span v-if="cantidadSalaNormalizada > 0" class="font-semibold text-exito">
+                → {{ Number(libroStock.stock_sala) + cantidadSalaNormalizada }}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 border-t border-borde pt-4">
+          <button type="button" class="btn-secundario" @click="cerrarModalStock">
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            :disabled="guardandoStock || totalExistenciasAAgregar <= 0"
+            class="btn-primario"
+          >
+            {{ guardandoStock ? 'Guardando...' : 'Sumar existencias' }}
           </button>
         </div>
       </form>

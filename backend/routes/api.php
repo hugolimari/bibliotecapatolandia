@@ -66,6 +66,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::apiResource('turnos', TurnoController::class)->whereNumber('turno');
         Route::get('/libros/buscar-portada', [LibroController::class, 'buscarPortada'])
             ->middleware('throttle:20,1');
+        Route::post('/libros/{libro}/existencias', [LibroController::class, 'agregarExistencias'])
+            ->whereNumber('libro');
         Route::apiResource('libros', LibroController::class)->whereNumber('libro');
 
         Route::prefix('reportes')->group(function (): void {

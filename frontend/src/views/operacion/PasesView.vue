@@ -1,16 +1,19 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
   AlertCircle,
+  AlertTriangle,
   Ban,
   CheckCircle2,
+  Clock,
   PauseCircle,
   Printer,
   QrCode,
   RefreshCw,
   ShieldCheck,
   Ticket,
+  X,
   XCircle,
 } from 'lucide-vue-next'
 import { useAuthStore } from '../../stores/authStore'
@@ -18,14 +21,25 @@ import { useCajaStore } from '../../stores/cajaStore'
 import api, { extraerMensajeError } from '../../services/api'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
 import {
+  MENSAJE_NOMBRE_PERSONA,
+  PATRON_NOMBRE_PERSONA,
+  aplicarSanitizacionInput,
+  sanitizarNombrePersona,
+} from '../../utils/validacion'
+import {
   METODOS_PAGO,
   TARIFAS_SALA,
+  UMBRAL_POCO_TIEMPO_MIN,
   aCentavos,
+  calcularTiempoPase,
   claseEstadoPase,
   deCentavos,
   etiquetaTipoPase,
   formatearBs,
+  formatearCuentaRegresiva,
   formatearFechaHora,
+  formatearHora,
+  formatearLimiteVigencia,
 } from '../../utils/format'
 
 const authStore = useAuthStore()
@@ -45,21 +59,106 @@ const formEmision = reactive({
   usuario_id: '',
   metodo_pago: 'efectivo',
 })
+const OPCIONES_MINUTOS_PASE = [60, 120, 180, 240]
+
 const emitiendo = ref(false)
+const errorEmision = ref('')
+const inputVisitanteRef = ref(null)
+
+function alEscribirVisitante(event) {
+  errorEmision.value = ''
+  aplicarSanitizacionInput(event, sanitizarNombrePersona, (v) => {
+    formEmision.nombre_visitante = v
+  })
+}
 
 const codigoConsulta = ref('')
 const paseActual = ref(null)
 const resultadoValidacion = ref(null)
 const procesandoAccion = ref(false)
 const dialogCancelarRef = ref(null)
+const panelControlRef = ref(null)
 
 const errorGeneral = ref('')
 const mensajeExito = ref('')
 
+const ahoraMs = ref(Date.now())
+const firmaAlertaDescartada = ref('')
+const codigosExpiradosSincronizados = new Set()
+let relojTimer = null
+
+function nombreTitular(pase) {
+  return pase?.usuario?.nombre || pase?.nombre_visitante || 'Visitante'
+}
+
+const tiemposPorId = computed(() => {
+  const mapa = new Map()
+  for (const pase of pases.value) {
+    if (pase?.tipo === 'por_hora') {
+      mapa.set(pase.id, calcularTiempoPase(pase, ahoraMs.value))
+    }
+  }
+  return mapa
+})
+
+const tiempoPaseActual = computed(() => calcularTiempoPase(paseActual.value, ahoraMs.value))
+
+const hayPasesPorHoraActivos = computed(() => {
+  if (paseActual.value?.tipo === 'por_hora' && paseActual.value?.estado === 'activo') {
+    return true
+  }
+  return pases.value.some((p) => p?.tipo === 'por_hora' && p?.estado === 'activo')
+})
+
+const alertasTiempo = computed(() => {
+  const lista = []
+  for (const pase of pases.value) {
+    if (pase?.tipo !== 'por_hora' || pase?.estado !== 'activo') continue
+    const tiempo = tiemposPorId.value.get(pase.id)
+    if (tiempo && (tiempo.pocoTiempo || tiempo.agotado)) {
+      lista.push({ pase, tiempo })
+    }
+  }
+  return lista.sort((a, b) => a.tiempo.restantesSeg - b.tiempo.restantesSeg)
+})
+
+const hayAlgunoAgotado = computed(() => alertasTiempo.value.some((a) => a.tiempo.agotado))
+
+const firmaAlertaActual = computed(() =>
+  alertasTiempo.value
+    .map((a) => `${a.pase.codigo}:${a.tiempo.agotado ? 'agotado' : 'poco'}`)
+    .sort()
+    .join('|'),
+)
+
+const mostrarAlertaTiempo = computed(
+  () => alertasTiempo.value.length > 0 && firmaAlertaDescartada.value !== firmaAlertaActual.value,
+)
+
+function descartarAlertaTiempo() {
+  firmaAlertaDescartada.value = firmaAlertaActual.value
+}
+
+watch(alertasTiempo, (items) => {
+  const nuevosAgotados = items.filter(
+    (item) => item.tiempo.agotado && !codigosExpiradosSincronizados.has(item.pase.codigo),
+  )
+  if (nuevosAgotados.length === 0) return
+  for (const item of nuevosAgotados) {
+    codigosExpiradosSincronizados.add(item.pase.codigo)
+  }
+  cargarPases()
+  if (paseActual.value && nuevosAgotados.some((i) => i.pase.codigo === paseActual.value.codigo)) {
+    consultarPase(paseActual.value.codigo)
+  }
+})
+
 const tarifaEstimada = computed(() => {
   if (formEmision.tipo === 'por_hora') {
-    const mins = Math.max(1, Number(formEmision.minutos_totales || 60))
-    const horas = Math.ceil(mins / 60)
+    const mins = OPCIONES_MINUTOS_PASE.includes(Number(formEmision.minutos_totales))
+      ? Number(formEmision.minutos_totales)
+      : 60
+    const horas = mins / 60
     return deCentavos(aCentavos(TARIFAS_SALA.por_hora.precio) * horas).toFixed(2)
   }
   return TARIFAS_SALA[formEmision.tipo]?.precio ?? '0.00'
@@ -83,15 +182,32 @@ async function cargarPases() {
 async function emitirPase() {
   if (!cajaStore.tieneCajaAbierta) return
   errorGeneral.value = ''
+  errorEmision.value = ''
   mensajeExito.value = ''
+
+  const nombreLimpio = formEmision.nombre_visitante.trim()
+  const usuarioId = formEmision.usuario_id ? Number(formEmision.usuario_id) : null
+
+  if (!nombreLimpio && !usuarioId) {
+    errorEmision.value = 'Ingresa el nombre del visitante o un ID de usuario.'
+    inputVisitanteRef.value?.focus()
+    return
+  }
+
+  const minutos = Number(formEmision.minutos_totales)
+  if (formEmision.tipo === 'por_hora' && !OPCIONES_MINUTOS_PASE.includes(minutos)) {
+    errorEmision.value = 'Selecciona una duración válida: 1, 2, 3 o 4 horas.'
+    return
+  }
+
   emitiendo.value = true
 
   try {
     const payload = {
       tipo: formEmision.tipo,
       metodo_pago: formEmision.metodo_pago,
-      nombre_visitante: formEmision.nombre_visitante.trim() || null,
-      usuario_id: formEmision.usuario_id ? Number(formEmision.usuario_id) : null,
+      nombre_visitante: nombreLimpio || null,
+      usuario_id: usuarioId,
       minutos_totales: formEmision.tipo === 'por_hora' ? Number(formEmision.minutos_totales) : null,
     }
 
@@ -104,7 +220,7 @@ async function emitirPase() {
     formEmision.usuario_id = ''
     await cargarPases()
   } catch (err) {
-    errorGeneral.value = extraerMensajeError(err, 'No se pudo emitir el pase de lectura.')
+    errorEmision.value = extraerMensajeError(err, 'No se pudo emitir el pase de lectura.')
   } finally {
     emitiendo.value = false
   }
@@ -202,11 +318,31 @@ function imprimirPase() {
   window.print()
 }
 
+function seleccionarPase(codigo, event = null) {
+  if (event && typeof window !== 'undefined' && window.getSelection?.()?.toString().trim()) {
+    return
+  }
+  consultarPase(codigo)
+  panelControlRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
 onMounted(() => {
   if (!cajaStore.inicializada) {
     cajaStore.cargarCajaActual()
   }
   cargarPases()
+  relojTimer = setInterval(() => {
+    if (hayPasesPorHoraActivos.value) {
+      ahoraMs.value = Date.now()
+    }
+  }, 1000)
+})
+
+onBeforeUnmount(() => {
+  if (relojTimer) {
+    clearInterval(relojTimer)
+    relojTimer = null
+  }
 })
 </script>
 
@@ -245,6 +381,53 @@ onMounted(() => {
       <CheckCircle2 class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
       <span>{{ mensajeExito }}</span>
     </div>
+
+    <aside
+      v-if="mostrarAlertaTiempo"
+      role="status"
+      aria-live="polite"
+      class="no-print sticky top-3 z-20 flex items-start justify-between gap-3 rounded-[2px] border border-l-4 px-4 py-2.5 text-xs shadow-sm"
+      :class="
+        hayAlgunoAgotado
+          ? 'border-alerta-borde border-l-alerta bg-alerta-fondo text-alerta'
+          : 'border-advertencia-borde border-l-advertencia bg-advertencia-fondo text-advertencia'
+      "
+    >
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span class="inline-flex items-center gap-1.5 font-semibold">
+          <AlertTriangle class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+          {{
+            hayAlgunoAgotado
+              ? 'Tiempo cumplido en sala'
+              : `Poco tiempo en sala (≤ ${UMBRAL_POCO_TIEMPO_MIN} min)`
+          }}:
+        </span>
+        <button
+          v-for="item in alertasTiempo"
+          :key="item.pase.codigo"
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-[2px] border border-current/25 bg-superficie/80 px-2 py-0.5 font-medium hover:bg-superficie"
+          @click="seleccionarPase(item.pase.codigo)"
+        >
+          <span>{{ nombreTitular(item.pase) }}</span>
+          <span class="font-mono font-semibold">
+            {{
+              item.tiempo.agotado
+                ? '00:00'
+                : formatearCuentaRegresiva(item.tiempo.restantesSeg)
+            }}
+          </span>
+        </button>
+      </div>
+      <button
+        type="button"
+        class="shrink-0 rounded-[2px] p-0.5 opacity-75 hover:opacity-100"
+        aria-label="Ocultar aviso temporalmente"
+        @click="descartarAlertaTiempo"
+      >
+        <X class="h-3.5 w-3.5" :stroke-width="2" aria-hidden="true" />
+      </button>
+    </aside>
 
     <div class="grid gap-6 lg:grid-cols-12">
       <!-- Emitir pase -->
@@ -294,32 +477,30 @@ onMounted(() => {
           </fieldset>
 
           <div v-if="formEmision.tipo === 'por_hora'">
-            <label for="pase-minutos" class="label-editorial">Duración contratada (minutos)</label>
-            <div class="mb-2 flex flex-wrap gap-1.5">
+            <span id="pase-minutos-label" class="label-editorial">Duración contratada</span>
+            <div
+              role="radiogroup"
+              aria-labelledby="pase-minutos-label"
+              class="grid grid-cols-2 gap-2 sm:grid-cols-4"
+            >
               <button
-                v-for="m in [60, 120, 180, 240]"
+                v-for="m in OPCIONES_MINUTOS_PASE"
                 :key="m"
                 type="button"
-                class="rounded-[4px] border px-2.5 py-1 font-mono text-xs font-medium transition-colors"
+                role="radio"
+                :aria-checked="Number(formEmision.minutos_totales) === m"
+                class="rounded-[4px] border px-2.5 py-2 text-center font-mono text-xs font-medium transition-colors"
                 :class="
                   Number(formEmision.minutos_totales) === m
                     ? 'border-midnight bg-midnight text-superficie'
                     : 'border-borde-fuerte bg-papel text-espresso hover:bg-papel-alt'
                 "
-                @click="formEmision.minutos_totales = m"
+                @click="formEmision.minutos_totales = m; errorEmision = ''"
               >
-                {{ m / 60 }}h ({{ m }}m)
+                <span class="block font-semibold">{{ m / 60 }} {{ m === 60 ? 'hora' : 'horas' }}</span>
+                <span class="block text-[0.625rem] opacity-80">{{ m }} min</span>
               </button>
             </div>
-            <input
-              id="pase-minutos"
-              v-model="formEmision.minutos_totales"
-              type="number"
-              min="1"
-              max="1440"
-              required
-              class="input-editorial font-mono"
-            />
           </div>
 
           <div class="grid gap-3 sm:grid-cols-2">
@@ -327,11 +508,16 @@ onMounted(() => {
               <label for="pase-visitante" class="label-editorial">Nombre del visitante</label>
               <input
                 id="pase-visitante"
+                ref="inputVisitanteRef"
                 v-model="formEmision.nombre_visitante"
                 type="text"
+                minlength="2"
                 maxlength="120"
+                :pattern="PATRON_NOMBRE_PERSONA"
+                :title="MENSAJE_NOMBRE_PERSONA"
                 placeholder="Ej. Valeria Rojas"
                 class="input-editorial"
+                @input="alEscribirVisitante"
               />
             </div>
 
@@ -344,6 +530,7 @@ onMounted(() => {
                 min="1"
                 placeholder="Ej. 4"
                 class="input-editorial font-mono"
+                @input="errorEmision = ''"
               />
             </div>
           </div>
@@ -362,6 +549,15 @@ onMounted(() => {
             <span class="font-mono text-lg font-semibold text-midnight">{{ formatearBs(tarifaEstimada) }}</span>
           </div>
 
+          <div
+            v-if="errorEmision"
+            role="alert"
+            class="alerta-error px-3 py-2 text-xs"
+          >
+            <AlertCircle class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+            <span>{{ errorEmision }}</span>
+          </div>
+
           <button
             type="submit"
             :disabled="!cajaStore.tieneCajaAbierta || emitiendo"
@@ -373,7 +569,7 @@ onMounted(() => {
       </section>
 
       <!-- Panel de validación por código -->
-      <section class="panel-editorial p-5 lg:col-span-7">
+      <section ref="panelControlRef" class="panel-editorial scroll-mt-16 p-5 lg:col-span-7">
         <div class="no-print flex items-center gap-2 border-b border-borde pb-3">
           <QrCode class="h-4 w-4 text-midnight" :stroke-width="1.75" aria-hidden="true" />
           <h2 class="font-serif text-xl font-semibold text-espresso">Control de acceso por código</h2>
@@ -462,16 +658,65 @@ onMounted(() => {
               </dd>
             </div>
             <div class="border border-borde bg-superficie p-3">
-              <dt class="font-mono text-[0.625rem] uppercase tracking-wider text-mist">Fin vigencia</dt>
+              <dt class="font-mono text-[0.625rem] uppercase tracking-wider text-mist">
+                {{ paseActual.tipo === 'mensual' ? 'Fin vigencia' : 'Límite del día' }}
+              </dt>
               <dd class="mt-1 font-mono font-medium text-espresso">
                 {{ formatearFechaHora(paseActual.fecha_fin_vigencia) }}
               </dd>
+              <p v-if="paseActual.tipo === 'por_hora'" class="mt-0.5 text-[0.625rem] text-mist">
+                Plazo máximo para usar los {{ paseActual.minutos_totales }} min
+              </p>
             </div>
-            <div v-if="paseActual.tipo === 'por_hora'" class="border border-borde bg-superficie p-3">
+            <div v-if="paseActual.tipo === 'por_hora' && tiempoPaseActual" class="border border-borde bg-superficie p-3">
               <dt class="font-mono text-[0.625rem] uppercase tracking-wider text-mist">Tiempo consumido</dt>
-              <dd class="mt-1 font-mono font-semibold text-leather">
-                {{ paseActual.minutos_consumidos }} / {{ paseActual.minutos_totales }} min
+              <dd
+                class="mt-1 font-mono font-semibold"
+                :class="
+                  tiempoPaseActual.agotado
+                    ? 'text-alerta'
+                    : tiempoPaseActual.pocoTiempo
+                      ? 'text-advertencia'
+                      : 'text-leather'
+                "
+              >
+                {{ tiempoPaseActual.consumidosMin }} / {{ tiempoPaseActual.totales }} min
               </dd>
+              <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-papel-alt" aria-hidden="true">
+                <div
+                  class="h-full transition-all duration-500"
+                  :class="
+                    tiempoPaseActual.agotado
+                      ? 'bg-alerta'
+                      : tiempoPaseActual.pocoTiempo
+                        ? 'bg-advertencia'
+                        : 'bg-exito'
+                  "
+                  :style="{ width: `${tiempoPaseActual.porcentaje}%` }"
+                ></div>
+              </div>
+              <p class="mt-1 font-mono text-[0.625rem] text-mist">
+                <template v-if="paseActual.estado === 'emitido'">
+                  Corre al validar ingreso
+                </template>
+                <template v-else-if="paseActual.estado === 'activo'">
+                  <span v-if="tiempoPaseActual.agotado" class="font-semibold text-alerta">
+                    Tiempo cumplido
+                  </span>
+                  <span v-else>
+                    Restan {{ formatearCuentaRegresiva(tiempoPaseActual.restantesSeg) }} · fin {{ formatearHora(tiempoPaseActual.finEstimadoIso) }}
+                  </span>
+                </template>
+                <template v-else-if="paseActual.estado === 'pausado'">
+                  Pausado · restan {{ tiempoPaseActual.restantesMin }} min
+                </template>
+                <template v-else-if="paseActual.estado === 'expirado'">
+                  Pase expirado
+                </template>
+                <template v-else>
+                  Pase cancelado
+                </template>
+              </p>
             </div>
             <div class="border border-borde bg-superficie p-3">
               <dt class="font-mono text-[0.625rem] uppercase tracking-wider text-mist">Última entrada</dt>
@@ -584,7 +829,23 @@ onMounted(() => {
             <tr v-else-if="pases.length === 0">
               <td colspan="7" class="py-6 text-center text-sm text-mist">No hay pases registrados.</td>
             </tr>
-            <tr v-for="pase in pases" :key="pase.id">
+            <tr
+              v-for="pase in pases"
+              :key="pase.id"
+              class="cursor-pointer"
+              :class="[
+                tiemposPorId.get(pase.id)?.agotado && pase.estado === 'activo'
+                  ? 'bg-alerta-fondo/55'
+                  : tiemposPorId.get(pase.id)?.pocoTiempo && pase.estado === 'activo'
+                    ? 'bg-advertencia-fondo/45'
+                    : paseActual?.codigo === pase.codigo
+                      ? 'bg-papel-alt/70'
+                      : '',
+                paseActual?.codigo === pase.codigo ? 'ring-1 ring-inset ring-midnight/25' : '',
+              ]"
+              title="Haz clic para abrir en Control de acceso por código"
+              @click="seleccionarPase(pase.codigo, $event)"
+            >
               <td class="whitespace-nowrap font-mono text-xs font-semibold text-midnight">
                 {{ pase.codigo }}
               </td>
@@ -606,16 +867,76 @@ onMounted(() => {
                 </span>
               </td>
               <td class="whitespace-nowrap font-mono text-xs text-mist">
-                <span v-if="pase.tipo === 'por_hora'">
-                  {{ pase.minutos_consumidos }}/{{ pase.minutos_totales }}m ·
-                </span>
-                {{ formatearFechaHora(pase.fecha_fin_vigencia) }}
+                <template v-if="pase.tipo === 'por_hora' && tiemposPorId.get(pase.id)">
+                  <div class="space-y-1">
+                    <div class="flex items-center gap-1.5">
+                      <span
+                        class="font-semibold"
+                        :class="
+                          pase.estado === 'activo' && tiemposPorId.get(pase.id).agotado
+                            ? 'text-alerta'
+                            : pase.estado === 'activo' && tiemposPorId.get(pase.id).pocoTiempo
+                              ? 'text-advertencia'
+                              : 'text-espresso'
+                        "
+                      >
+                        {{ tiemposPorId.get(pase.id).consumidosMin }}/{{ tiemposPorId.get(pase.id).totales }}m
+                      </span>
+                      <span v-if="pase.estado === 'emitido'" title="Plazo máximo del día para validar ingreso y usar el pase">
+                        · usar {{ formatearLimiteVigencia(pase.fecha_fin_vigencia, ahoraMs) }}
+                      </span>
+                      <span v-else-if="pase.estado === 'activo'">
+                        <template v-if="tiemposPorId.get(pase.id).agotado">
+                          · <span class="font-semibold text-alerta">tiempo cumplido</span>
+                        </template>
+                        <template v-else-if="tiemposPorId.get(pase.id).pocoTiempo">
+                          ·
+                          <span class="inline-flex items-center gap-0.5 font-semibold text-advertencia">
+                            <Clock class="h-3 w-3" :stroke-width="2" aria-hidden="true" />
+                            quedan {{ formatearCuentaRegresiva(tiemposPorId.get(pase.id).restantesSeg) }}
+                          </span>
+                        </template>
+                        <template v-else>
+                          · termina {{ formatearHora(tiemposPorId.get(pase.id).finEstimadoIso) }}
+                        </template>
+                      </span>
+                      <span v-else-if="pase.estado === 'pausado'">
+                        · pausado (quedan {{ tiemposPorId.get(pase.id).restantesMin }}m)
+                      </span>
+                      <span v-else>
+                        · {{ formatearLimiteVigencia(pase.fecha_fin_vigencia, ahoraMs) }}
+                      </span>
+                    </div>
+                    <div
+                      v-if="pase.estado === 'activo' || pase.estado === 'pausado'"
+                      class="h-1 w-36 overflow-hidden rounded-full bg-papel-alt"
+                      aria-hidden="true"
+                    >
+                      <div
+                        class="h-full transition-all duration-500"
+                        :class="
+                          pase.estado === 'pausado'
+                            ? 'bg-advertencia/70'
+                            : tiemposPorId.get(pase.id).agotado
+                              ? 'bg-alerta'
+                              : tiemposPorId.get(pase.id).pocoTiempo
+                                ? 'bg-advertencia'
+                                : 'bg-exito'
+                        "
+                        :style="{ width: `${tiemposPorId.get(pase.id).porcentaje}%` }"
+                      ></div>
+                    </div>
+                  </div>
+                </template>
+                <template v-else>
+                  {{ formatearLimiteVigencia(pase.fecha_fin_vigencia, ahoraMs) }}
+                </template>
               </td>
               <td class="whitespace-nowrap text-right">
                 <button
                   type="button"
                   class="btn-secundario px-2.5 py-1 text-xs"
-                  @click="consultarPase(pase.codigo)"
+                  @click.stop="seleccionarPase(pase.codigo)"
                 >
                   Gestionar
                 </button>

@@ -299,6 +299,8 @@ class ReporteService
                     'monto_final_declarado' => $caja->monto_final_declarado !== null ? (string) $caja->monto_final_declarado : null,
                     'diferencia' => $diferencia,
                     'abierta' => $caja->abierta,
+                    'fuera_de_turno' => (bool) $caja->fuera_de_turno,
+                    'observacion_apertura' => $caja->observacion_apertura,
                 ];
             })
             ->values()

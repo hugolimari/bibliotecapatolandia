@@ -20,7 +20,7 @@ class DatabaseSeeder extends Seeder
     {
         $gerente = User::firstOrNew(['email' => 'gerente@patolandia.bo']);
         $gerente->forceFill([
-            'nombre' => 'Elena Morales (Gerente)',
+            'nombre' => 'Elena Morales',
             'password' => Hash::make('Gerente123!'),
             'rol' => 'gerente',
             'cargo' => 'Gerente General',

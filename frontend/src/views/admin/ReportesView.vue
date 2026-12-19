@@ -652,16 +652,31 @@ onBeforeUnmount(() => {
                   {{ c.diferencia !== null ? formatearBs(c.diferencia) : '—' }}
                 </td>
                 <td class="whitespace-nowrap">
-                  <span
-                    class="rounded-[2px] border px-2 py-0.5 font-mono text-[0.6875rem] font-semibold"
-                    :class="
-                      c.abierta
-                        ? 'border-exito-borde bg-exito-fondo text-exito'
-                        : 'border-borde bg-papel text-mist'
-                    "
-                  >
-                    {{ c.abierta ? 'Abierta' : 'Cerrada' }}
-                  </span>
+                  <div class="flex flex-col items-start gap-1">
+                    <span
+                      class="rounded-[2px] border px-2 py-0.5 font-mono text-[0.6875rem] font-semibold"
+                      :class="
+                        c.abierta
+                          ? 'border-exito-borde bg-exito-fondo text-exito'
+                          : 'border-borde bg-papel text-mist'
+                      "
+                    >
+                      {{ c.abierta ? 'Abierta' : 'Cerrada' }}
+                    </span>
+                    <span
+                      v-if="c.fuera_de_turno"
+                      class="rounded-[2px] border border-advertencia-borde bg-advertencia-fondo px-2 py-0.5 font-mono text-[0.625rem] font-semibold text-advertencia"
+                      :title="c.observacion_apertura || 'Apertura fuera de turno'"
+                    >
+                      Fuera de turno
+                    </span>
+                    <p
+                      v-if="c.fuera_de_turno && c.observacion_apertura"
+                      class="max-w-[14rem] whitespace-normal text-[0.6875rem] leading-snug text-mist"
+                    >
+                      {{ c.observacion_apertura }}
+                    </p>
+                  </div>
                 </td>
               </tr>
             </tbody>

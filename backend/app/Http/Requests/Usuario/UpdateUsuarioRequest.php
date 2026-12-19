@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Usuario;
 
 use App\Models\User;
+use App\Rules\NombrePersonaValido;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -22,7 +23,7 @@ class UpdateUsuarioRequest extends FormRequest
         $usuarioId = $usuario instanceof User ? $usuario->id : $usuario;
 
         return [
-            'nombre' => ['sometimes', 'string', 'max:120'],
+            'nombre' => ['sometimes', 'string', 'min:2', 'max:120', new NombrePersonaValido()],
             'email' => [
                 'sometimes',
                 'string',
@@ -32,8 +33,18 @@ class UpdateUsuarioRequest extends FormRequest
             ],
             'password' => ['nullable', 'string', 'min:8'],
             'rol' => ['sometimes', 'string', Rule::in(['gerente', 'cajero', 'invitado'])],
-            'cargo' => ['nullable', 'string', 'max:80'],
+            'cargo' => ['nullable', 'string', 'min:2', 'max:80', 'regex:/^(?=.*\p{L}.*\p{L})[\p{L}\p{M}\p{N}\s.,\-\/()]+$/u'],
             'activo' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'cargo.regex' => 'El cargo debe contener al menos 2 letras y solo caracteres de texto válidos.',
         ];
     }
 }

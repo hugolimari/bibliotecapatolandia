@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Pase;
 
+use App\Rules\NombrePersonaValido;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -30,8 +31,8 @@ class StorePaseRequest extends FormRequest
         return [
             'tipo' => ['required', 'string', Rule::in(['por_hora', 'por_dia', 'mensual'])],
             'usuario_id' => ['nullable', 'integer', 'exists:users,id', 'required_without:nombre_visitante'],
-            'nombre_visitante' => ['nullable', 'string', 'max:120', 'required_without:usuario_id'],
-            'minutos_totales' => ['nullable', 'integer', 'min:1', 'max:1440', 'required_if:tipo,por_hora'],
+            'nombre_visitante' => ['nullable', 'string', 'min:2', 'max:120', 'required_without:usuario_id', new NombrePersonaValido()],
+            'minutos_totales' => ['nullable', 'integer', Rule::in([60, 120, 180, 240]), 'required_if:tipo,por_hora'],
             'metodo_pago' => ['sometimes', 'nullable', 'string', Rule::in(['efectivo', 'tarjeta', 'transferencia', 'qr'])],
         ];
     }

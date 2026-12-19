@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Libro;
 
+use App\Rules\IsbnValido;
 use Illuminate\Foundation\Http\FormRequest;
 
 class BuscarPortadaRequest extends FormRequest
@@ -17,7 +18,7 @@ class BuscarPortadaRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'isbn' => ['required', 'string', 'max:30'],
+            'isbn' => ['required', 'string', 'max:30', new IsbnValido()],
         ];
     }
 }

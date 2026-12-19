@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -147,6 +148,42 @@ class LibroService
         }
 
         return $libro->refresh();
+    }
+
+    /**
+     * Incrementa de forma atómica las existencias de venta y/o sala de un libro.
+     *
+     * @param  array{cantidad_venta?: int|string, cantidad_sala?: int|string}  $datos
+     */
+    public function agregarExistencias(Libro $libro, array $datos): Libro
+    {
+        return DB::transaction(function () use ($libro, $datos): Libro {
+            /** @var Libro $bloqueado */
+            $bloqueado = Libro::query()
+                ->whereKey($libro->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $venta = (int) ($datos['cantidad_venta'] ?? 0);
+            $sala = (int) ($datos['cantidad_sala'] ?? 0);
+
+            if ($bloqueado->stock_venta + $venta > 1000000 || $bloqueado->stock_sala + $sala > 1000000) {
+                throw new HttpResponseException(response()->json([
+                    'message' => 'La existencia resultante no puede superar 1,000,000 de unidades.',
+                ], Response::HTTP_UNPROCESSABLE_ENTITY));
+            }
+
+            if ($venta > 0) {
+                $bloqueado->stock_venta += $venta;
+            }
+            if ($sala > 0) {
+                $bloqueado->stock_sala += $sala;
+            }
+
+            $bloqueado->save();
+
+            return $bloqueado->refresh();
+        });
     }
 
     /**

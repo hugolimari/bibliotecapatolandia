@@ -18,6 +18,7 @@ class AbrirCajaRequest extends FormRequest
     {
         return [
             'monto_inicial' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:99999999.99'],
+            'observacion_apertura' => ['nullable', 'string', 'max:255'],
         ];
     }
 }

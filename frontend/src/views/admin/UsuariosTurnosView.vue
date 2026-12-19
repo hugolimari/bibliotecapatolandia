@@ -14,6 +14,14 @@ import {
 import api, { extraerMensajeError } from '../../services/api'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
 import { etiquetaRol, fechaHoyLocal, formatearFecha, normalizarHoraHM } from '../../utils/format'
+import {
+  MENSAJE_CARGO,
+  MENSAJE_NOMBRE_PERSONA,
+  PATRON_CARGO,
+  PATRON_NOMBRE_PERSONA,
+  aplicarSanitizacionInput,
+  sanitizarNombrePersona,
+} from '../../utils/validacion'
 
 const route = useRoute()
 const router = useRouter()
@@ -655,10 +663,14 @@ onMounted(async () => {
             id="u-nombre"
             v-model="formUsuario.nombre"
             type="text"
+            minlength="2"
             maxlength="120"
+            :pattern="PATRON_NOMBRE_PERSONA"
+            :title="MENSAJE_NOMBRE_PERSONA"
             required
             autofocus
             class="input-editorial"
+            @input="aplicarSanitizacionInput($event, sanitizarNombrePersona, (v) => (formUsuario.nombre = v))"
           />
         </div>
 
@@ -703,7 +715,10 @@ onMounted(async () => {
               id="u-cargo"
               v-model="formUsuario.cargo"
               type="text"
+              minlength="2"
               maxlength="80"
+              :pattern="PATRON_CARGO"
+              :title="MENSAJE_CARGO"
               placeholder="Ej. Cajero Vespertino"
               class="input-editorial"
             />

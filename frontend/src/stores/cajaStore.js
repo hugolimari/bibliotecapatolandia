@@ -37,13 +37,18 @@ export const useCajaStore = defineStore('caja', () => {
     return cargaEnCurso
   }
 
-  async function abrirCaja(montoInicial) {
+  async function abrirCaja(montoInicial, observacionApertura = null) {
     cargando.value = true
     error.value = ''
     try {
-      const { data } = await api.post('/cajas/abrir', {
+      const payload = {
         monto_inicial: Number(montoInicial),
-      })
+      }
+      const motivo = typeof observacionApertura === 'string' ? observacionApertura.trim() : ''
+      if (motivo) {
+        payload.observacion_apertura = motivo
+      }
+      const { data } = await api.post('/cajas/abrir', payload)
       cajaActual.value = data
       inicializada.value = true
       return data

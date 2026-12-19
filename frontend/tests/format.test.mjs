@@ -2,8 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   aCentavos,
+  calcularTiempoPase,
   deCentavos,
   formatearBs,
+  formatearCuentaRegresiva,
   formatearPeriodoMes,
   normalizarHoraHM,
   etiquetaOrigenMovimiento,
@@ -26,4 +28,44 @@ test('normalizarHoraHM, formatearPeriodoMes y etiquetaOrigenMovimiento funcionan
   assert.equal(formatearPeriodoMes('2027-01'), 'Ene 2027')
   assert.equal(etiquetaOrigenMovimiento('venta'), 'Venta')
   assert.equal(etiquetaOrigenMovimiento('pase_lectura'), 'Pase de lectura')
+})
+
+test('calcularTiempoPase calcula consumo en vivo, poco tiempo y agotado', () => {
+  const base = Date.parse('2026-12-17T10:00:00-04:00')
+  const paseBase = {
+    tipo: 'por_hora',
+    estado: 'activo',
+    minutos_totales: 60,
+    minutos_consumidos: 10,
+    ultima_entrada_at: new Date(base).toISOString(),
+    fecha_fin_vigencia: '2026-12-17T23:59:59-04:00',
+  }
+
+  // 15 minutos después: 25 consumidos, 35 restantes, sin alerta
+  const normal = calcularTiempoPase(paseBase, base + 15 * 60_000)
+  assert.equal(normal.consumidosMin, 25)
+  assert.equal(normal.restantesMin, 35)
+  assert.equal(normal.pocoTiempo, false)
+  assert.equal(normal.agotado, false)
+
+  // 42 minutos y 30 segundos después: 52 consumidos, 7:30 restantes -> alerta pocoTiempo
+  const alerta = calcularTiempoPase(paseBase, base + (42 * 60 + 30) * 1000)
+  assert.equal(alerta.consumidosMin, 52)
+  assert.equal(alerta.restantesSeg, 450)
+  assert.equal(formatearCuentaRegresiva(alerta.restantesSeg), '07:30')
+  assert.equal(alerta.pocoTiempo, true)
+  assert.equal(alerta.agotado, false)
+
+  // 55 minutos después: agotado
+  const agotado = calcularTiempoPase(paseBase, base + 55 * 60_000)
+  assert.equal(agotado.consumidosMin, 60)
+  assert.equal(agotado.restantesSeg, 0)
+  assert.equal(agotado.pocoTiempo, false)
+  assert.equal(agotado.agotado, true)
+
+  // Emitido o por día
+  const emitido = calcularTiempoPase({ ...paseBase, estado: 'emitido', minutos_consumidos: 0 }, base + 20 * 60_000)
+  assert.equal(emitido.consumidosMin, 0)
+  assert.equal(emitido.pocoTiempo, false)
+  assert.equal(calcularTiempoPase({ tipo: 'por_dia', estado: 'activo' }, base), null)
 })

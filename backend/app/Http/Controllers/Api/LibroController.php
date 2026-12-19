@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Libro\AgregarExistenciasLibroRequest;
 use App\Http\Requests\Libro\BuscarPortadaRequest;
 use App\Http\Requests\Libro\IndexLibroRequest;
 use App\Http\Requests\Libro\StoreLibroRequest;
@@ -46,6 +47,16 @@ class LibroController extends Controller
             $libro,
             $request->validated(),
             $request->file('portada')
+        );
+
+        return response()->json($actualizado);
+    }
+
+    public function agregarExistencias(AgregarExistenciasLibroRequest $request, Libro $libro): JsonResponse
+    {
+        $actualizado = $this->libroService->agregarExistencias(
+            $libro,
+            $request->validated()
         );
 
         return response()->json($actualizado);

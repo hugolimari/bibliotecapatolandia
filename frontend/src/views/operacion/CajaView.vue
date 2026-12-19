@@ -1,6 +1,7 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
-import { AlertCircle, CheckCircle2, Lock, PlusCircle, Printer, RefreshCw, Wallet } from 'lucide-vue-next'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { AlertCircle, AlertTriangle, CheckCircle2, Lock, PlusCircle, Printer, RefreshCw, Wallet } from 'lucide-vue-next'
+import { useAuthStore } from '../../stores/authStore'
 import { useCajaStore } from '../../stores/cajaStore'
 import api, { extraerMensajeError } from '../../services/api'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
@@ -10,11 +11,22 @@ import {
   deCentavos,
   etiquetaMetodoPago,
   etiquetaOrigenMovimiento,
+  fechaHoyLocal,
   formatearBs,
   formatearFechaHora,
+  normalizarHoraHM,
 } from '../../utils/format'
 
+const authStore = useAuthStore()
 const cajaStore = useCajaStore()
+
+const TOLERANCIA_TURNO_MIN = 15
+const MOTIVOS_RAPIDOS_TURNO = [
+  'Reemplazo de compañero',
+  'Cambio de turno',
+  'Ingreso anticipado',
+  'Horas extra',
+]
 
 const movimientos = ref([])
 const cargandoMovimientos = ref(false)
@@ -23,8 +35,44 @@ const mensajeExito = ref('')
 const resumenCierre = ref(null)
 
 const montoInicialInput = ref('0.00')
+const observacionAperturaInput = ref('')
+const inputMotivoRef = ref(null)
+const misTurnos = ref([])
+const turnosConsultados = ref(false)
+const forzarMotivoServidor = ref(false)
 const montoFinalDeclaradoInput = ref('0.00')
 const dialogCerrarRef = ref(null)
+
+function parsearInstanteTurno(fechaStr, horaStr) {
+  const fecha = String(fechaStr || '').slice(0, 10)
+  const hora = String(horaStr || '').slice(0, 8)
+  if (!fecha || !hora) return Number.NaN
+  const [anio, mes, dia] = fecha.split('-').map(Number)
+  const [h, m = 0, s = 0] = hora.split(':').map(Number)
+  return new Date(anio, mes - 1, dia, h, m, s).getTime()
+}
+
+const turnosDeHoy = computed(() => {
+  const hoy = fechaHoyLocal()
+  return misTurnos.value.filter((t) => String(t?.fecha || '').slice(0, 10) === hoy)
+})
+
+const tieneTurnoActivo = computed(() => {
+  if (!authStore.esCajero) return true
+  const ahora = Date.now()
+  const toleranciaMs = TOLERANCIA_TURNO_MIN * 60_000
+  return misTurnos.value.some((t) => {
+    const inicio = parsearInstanteTurno(t?.fecha, t?.hora_inicio)
+    const fin = parsearInstanteTurno(t?.fecha, t?.hora_fin)
+    if (Number.isNaN(inicio) || Number.isNaN(fin)) return false
+    return ahora >= inicio - toleranciaMs && ahora <= fin + toleranciaMs
+  })
+})
+
+const requiereMotivoApertura = computed(() => {
+  if (!authStore.esCajero) return false
+  return forzarMotivoServidor.value || (turnosConsultados.value && !tieneTurnoActivo.value)
+})
 
 const formMovimiento = reactive({
   tipo_movimiento: 'egreso',
@@ -62,6 +110,22 @@ const resumenVivo = computed(() => {
   }
 })
 
+async function cargarMisTurnosSiAplica() {
+  if (!authStore.esCajero) {
+    misTurnos.value = []
+    turnosConsultados.value = false
+    forzarMotivoServidor.value = false
+    return
+  }
+  try {
+    const { data } = await api.get('/turnos/mis-turnos')
+    misTurnos.value = Array.isArray(data) ? data : []
+    turnosConsultados.value = true
+  } catch {
+    turnosConsultados.value = false
+  }
+}
+
 async function cargarEstadoYMovimientos() {
   errorGeneral.value = ''
   const caja = await cajaStore.cargarCajaActual()
@@ -69,6 +133,7 @@ async function cargarEstadoYMovimientos() {
     await cargarMovimientos(caja.id)
   } else {
     movimientos.value = []
+    await cargarMisTurnosSiAplica()
   }
 }
 
@@ -88,11 +153,27 @@ async function abrirCaja() {
   errorGeneral.value = ''
   mensajeExito.value = ''
   resumenCierre.value = null
+
+  const motivo = observacionAperturaInput.value.trim()
+  if (requiereMotivoApertura.value && motivo.length < 5) {
+    errorGeneral.value = 'Estás fuera de turno. Indica brevemente el motivo de apertura (mínimo 5 caracteres).'
+    await nextTick()
+    inputMotivoRef.value?.focus()
+    return
+  }
+
   try {
-    const caja = await cajaStore.abrirCaja(montoInicialInput.value)
+    const caja = await cajaStore.abrirCaja(montoInicialInput.value, requiereMotivoApertura.value ? motivo : null)
+    observacionAperturaInput.value = ''
+    forzarMotivoServidor.value = false
     mensajeExito.value = `Caja #${caja.id} abierta correctamente con ${formatearBs(caja.monto_inicial)}.`
     await cargarMovimientos(caja.id)
   } catch (err) {
+    if (err?.response?.status === 422 && err?.response?.data?.errors?.observacion_apertura) {
+      forzarMotivoServidor.value = true
+      await nextTick()
+      inputMotivoRef.value?.focus()
+    }
     errorGeneral.value = extraerMensajeError(err, 'No se pudo abrir la caja.')
   }
 }
@@ -147,7 +228,10 @@ async function confirmarCerrarCaja() {
     const resultado = await cajaStore.cerrarCaja(cajaId, montoFinalDeclaradoInput.value)
     resumenCierre.value = resultado
     movimientos.value = []
+    observacionAperturaInput.value = ''
+    forzarMotivoServidor.value = false
     mensajeExito.value = `Caja #${cajaId} cerrada y arqueada correctamente.`
+    await cargarMisTurnosSiAplica()
   } catch (err) {
     errorGeneral.value = extraerMensajeError(err, 'No se pudo cerrar la caja.')
   }
@@ -329,6 +413,63 @@ onMounted(() => {
           />
         </div>
 
+        <div
+          v-if="requiereMotivoApertura"
+          class="space-y-2.5 rounded-[2px] border border-advertencia-borde bg-advertencia-fondo/70 p-3.5"
+        >
+          <div class="flex items-start gap-2 text-xs text-advertencia">
+            <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+            <div>
+              <p class="font-semibold">Apertura fuera de turno (±{{ TOLERANCIA_TURNO_MIN }} min)</p>
+              <p class="mt-0.5 text-espresso/85">
+                No tienes un turno activo en este horario. Puedes abrir la caja, pero debes indicar el motivo para gerencia.
+              </p>
+              <p v-if="turnosDeHoy.length > 0" class="mt-1 font-mono text-[0.6875rem] text-mist">
+                Turnos de hoy:
+                {{
+                  turnosDeHoy
+                    .map((t) => `${normalizarHoraHM(t.hora_inicio)}–${normalizarHoraHM(t.hora_fin)}`)
+                    .join(', ')
+                }}
+              </p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              v-for="opcion in MOTIVOS_RAPIDOS_TURNO"
+              :key="opcion"
+              type="button"
+              class="rounded-[2px] border border-advertencia-borde bg-superficie px-2 py-0.5 text-[0.6875rem] font-medium text-espresso transition-colors hover:bg-papel-alt"
+              @click="observacionAperturaInput = opcion"
+            >
+              {{ opcion }}
+            </button>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <label for="motivo-apertura" class="label-editorial text-espresso">
+                Motivo de apertura
+              </label>
+              <span class="font-mono text-[0.6875rem] text-mist">
+                {{ observacionAperturaInput.length }}/255
+              </span>
+            </div>
+            <textarea
+              id="motivo-apertura"
+              ref="inputMotivoRef"
+              v-model="observacionAperturaInput"
+              rows="2"
+              minlength="5"
+              maxlength="255"
+              required
+              placeholder="Ej. Reemplazo por ausencia de compañero..."
+              class="input-editorial text-xs"
+            ></textarea>
+          </div>
+        </div>
+
         <button
           type="submit"
           :disabled="cajaStore.cargando"
@@ -341,6 +482,17 @@ onMounted(() => {
 
     <!-- Panel de caja abierta -->
     <template v-else>
+      <div
+        v-if="cajaStore.cajaActual.fuera_de_turno"
+        class="alerta-aviso no-print text-xs"
+      >
+        <AlertTriangle class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+        <span>
+          <strong class="font-semibold">Apertura fuera de turno.</strong>
+          Motivo registrado: {{ cajaStore.cajaActual.observacion_apertura || 'Sin detalle' }}
+        </span>
+      </div>
+
       <div class="no-print grid divide-y divide-borde border border-borde bg-superficie sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
         <div class="p-4">
           <p class="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-mist">Caja activa</p>

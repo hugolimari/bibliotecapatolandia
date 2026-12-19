@@ -83,6 +83,7 @@ class VentaPosTest extends TestCase
 
         $cajaId = $this->postJson('/api/cajas/abrir', [
             'monto_inicial' => 100,
+            'observacion_apertura' => 'Apertura de prueba',
         ])->json('id');
 
         // Enviar precios falsos o totales desde el cliente no debe afectar el cálculo en servidor
@@ -174,6 +175,7 @@ class VentaPosTest extends TestCase
 
         $this->postJson('/api/cajas/abrir', [
             'monto_inicial' => 50,
+            'observacion_apertura' => 'Apertura de prueba',
         ])->assertCreated();
 
         $this->postJson('/api/ventas', [
@@ -244,7 +246,7 @@ class VentaPosTest extends TestCase
 
         // Venta antigua de cajero1
         Sanctum::actingAs($cajero1);
-        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 100])->assertCreated();
+        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 100, 'observacion_apertura' => 'Apertura de prueba'])->assertCreated();
 
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-01 10:00:00'));
         $venta1Id = $this->postJson('/api/ventas', [
@@ -254,7 +256,7 @@ class VentaPosTest extends TestCase
 
         // Venta reciente de cajero2
         Sanctum::actingAs($cajero2);
-        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 100])->assertCreated();
+        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 100, 'observacion_apertura' => 'Apertura de prueba'])->assertCreated();
 
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-08 15:30:00'));
         $venta2Id = $this->postJson('/api/ventas', [

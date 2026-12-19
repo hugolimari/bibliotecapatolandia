@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\MovimientoCaja;
+use App\Models\Turno;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -42,9 +43,10 @@ class CajaTest extends TestCase
             'monto_inicial' => -50,
         ])->assertUnprocessable();
 
-        // Apertura válida
+        // Apertura válida (con motivo al no tener turno asignado)
         $apertura = $this->postJson('/api/cajas/abrir', [
             'monto_inicial' => 200,
+            'observacion_apertura' => 'Reemplazo de compañero',
         ]);
 
         $apertura->assertCreated()
@@ -62,12 +64,14 @@ class CajaTest extends TestCase
         // Bloquea segunda caja abierta del mismo empleado
         $this->postJson('/api/cajas/abrir', [
             'monto_inicial' => 100,
+            'observacion_apertura' => 'Reemplazo de compañero',
         ])->assertUnprocessable();
 
         // Otro empleado sí puede abrir su propia caja simultáneamente
         Sanctum::actingAs($cajero2);
         $this->postJson('/api/cajas/abrir', [
             'monto_inicial' => 150,
+            'observacion_apertura' => 'Cambio de turno',
         ])->assertCreated()
             ->assertJsonPath('empleado_id', $cajero2->id);
 
@@ -84,6 +88,7 @@ class CajaTest extends TestCase
 
         $this->postJson('/api/cajas/abrir', [
             'monto_inicial' => 300,
+            'observacion_apertura' => 'Reapertura de prueba',
         ])->assertCreated()
             ->assertJsonPath('monto_inicial', '300.00');
     }
@@ -96,6 +101,7 @@ class CajaTest extends TestCase
         Sanctum::actingAs($cajero1);
         $cajaId = $this->postJson('/api/cajas/abrir', [
             'monto_inicial' => 100,
+            'observacion_apertura' => 'Apertura de prueba',
         ])->json('id');
 
         // Cajero 2 no puede consultar ni registrar movimientos en caja de cajero 1
@@ -253,5 +259,88 @@ class CajaTest extends TestCase
         $this->postJson("/api/cajas/{$cajaId}/cerrar", [
             'monto_final_declarado' => 330,
         ])->assertUnprocessable();
+    }
+
+    public function test_cajero_requiere_motivo_fuera_de_turno_con_tolerancia_y_gerente_no(): void
+    {
+        try {
+            $gerente = User::factory()->gerente()->create();
+            $cajero = User::factory()->cajero()->create();
+
+            Turno::create([
+                'empleado_id' => $cajero->id,
+                'fecha' => '2026-12-17',
+                'hora_inicio' => '10:00:00',
+                'hora_fin' => '14:00:00',
+            ]);
+
+            // Gerente sin turno puede abrir libremente sin motivo
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-17 08:00:00'));
+            Sanctum::actingAs($gerente);
+            $this->postJson('/api/cajas/abrir', ['monto_inicial' => 100])
+                ->assertCreated()
+                ->assertJsonPath('fuera_de_turno', false)
+                ->assertJsonPath('observacion_apertura', null);
+
+            // Cajero 16 min antes del turno (09:44): exige motivo (mínimo 5 caracteres)
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-17 09:44:00'));
+            Sanctum::actingAs($cajero);
+            $this->postJson('/api/cajas/abrir', ['monto_inicial' => 100])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors(['observacion_apertura']);
+
+            $this->postJson('/api/cajas/abrir', [
+                'monto_inicial' => 100,
+                'observacion_apertura' => 'hola',
+            ])->assertUnprocessable()
+                ->assertJsonValidationErrors(['observacion_apertura']);
+
+            // Con motivo válido sí abre y queda marcado fuera_de_turno
+            $cajaFuera = $this->postJson('/api/cajas/abrir', [
+                'monto_inicial' => 100,
+                'observacion_apertura' => '  Reemplazo por ausencia  ',
+            ])->assertCreated()
+                ->assertJsonPath('fuera_de_turno', true)
+                ->assertJsonPath('observacion_apertura', 'Reemplazo por ausencia');
+
+            $cajaFueraId = $cajaFuera->json('id');
+
+            // Aparece en el reporte de caja para gerencia
+            Sanctum::actingAs($gerente);
+            $reporte = $this->getJson('/api/reportes/caja')->assertOk()->json('cajas');
+            $filaFuera = collect($reporte)->firstWhere('id', $cajaFueraId);
+            $this->assertNotNull($filaFuera);
+            $this->assertTrue($filaFuera['fuera_de_turno']);
+            $this->assertSame('Reemplazo por ausencia', $filaFuera['observacion_apertura']);
+
+            // Cierra para probar tolerancia
+            Sanctum::actingAs($cajero);
+            $this->postJson("/api/cajas/{$cajaFueraId}/cerrar", ['monto_final_declarado' => 100])->assertOk();
+
+            // 15 min antes (09:45): dentro de tolerancia, no exige motivo
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-17 09:45:00'));
+            $cajaTolInicio = $this->postJson('/api/cajas/abrir', ['monto_inicial' => 50])
+                ->assertCreated()
+                ->assertJsonPath('fuera_de_turno', false)
+                ->assertJsonPath('observacion_apertura', null)
+                ->json('id');
+            $this->postJson("/api/cajas/{$cajaTolInicio}/cerrar", ['monto_final_declarado' => 50])->assertOk();
+
+            // 15 min después (14:15): dentro de tolerancia, no exige motivo
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-17 14:15:00'));
+            $cajaTolFin = $this->postJson('/api/cajas/abrir', ['monto_inicial' => 50])
+                ->assertCreated()
+                ->assertJsonPath('fuera_de_turno', false)
+                ->json('id');
+            $this->postJson("/api/cajas/{$cajaTolFin}/cerrar", ['monto_final_declarado' => 50])->assertOk();
+
+            // 16 min después (14:16): fuera de turno nuevamente
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-17 14:16:00'));
+            $this->postJson('/api/cajas/abrir', ['monto_inicial' => 50])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors(['observacion_apertura']);
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
     }
 }

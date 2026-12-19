@@ -418,4 +418,159 @@ class CatalogoLibroTest extends TestCase
             ->assertJsonPath('total', 5)
             ->assertJsonCount(2, 'data');
     }
+
+    public function test_gerente_puede_agregar_existencias_de_forma_incremental_y_valida_permisos(): void
+    {
+        $libro = Libro::create([
+            'isbn' => '978-0201633610',
+            'titulo' => 'Patrones de Diseño',
+            'autor' => 'Erich Gamma',
+            'categoria' => 'Programación',
+            'precio_venta' => '210.00',
+            'stock_venta' => 4,
+            'stock_sala' => 2,
+        ]);
+
+        // Sin autenticación y roles no autorizados
+        $this->postJson("/api/libros/{$libro->id}/existencias", ['cantidad_venta' => 2])
+            ->assertUnauthorized();
+
+        Sanctum::actingAs(User::factory()->create());
+        $this->postJson("/api/libros/{$libro->id}/existencias", ['cantidad_venta' => 2])
+            ->assertForbidden();
+
+        Sanctum::actingAs(User::factory()->cajero()->create());
+        $this->postJson("/api/libros/{$libro->id}/existencias", ['cantidad_venta' => 2])
+            ->assertForbidden();
+
+        // Gerente: validaciones de entrada
+        Sanctum::actingAs(User::factory()->gerente()->create());
+
+        $this->postJson("/api/libros/{$libro->id}/existencias", [])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['cantidad_venta']);
+
+        $this->postJson("/api/libros/{$libro->id}/existencias", [
+            'cantidad_venta' => 0,
+            'cantidad_sala' => 0,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['cantidad_venta']);
+
+        $this->postJson("/api/libros/{$libro->id}/existencias", [
+            'cantidad_venta' => -3,
+            'cantidad_sala' => 1.5,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['cantidad_venta', 'cantidad_sala']);
+
+        // Suma solo a venta
+        $this->postJson("/api/libros/{$libro->id}/existencias", [
+            'cantidad_venta' => 6,
+        ])->assertOk()
+            ->assertJsonPath('stock_venta', 10)
+            ->assertJsonPath('stock_sala', 2)
+            ->assertJsonPath('precio_venta', '210.00');
+
+        // Suma solo a sala
+        $this->postJson("/api/libros/{$libro->id}/existencias", [
+            'cantidad_sala' => 3,
+        ])->assertOk()
+            ->assertJsonPath('stock_venta', 10)
+            ->assertJsonPath('stock_sala', 5);
+
+        // Suma a ambos simultáneamente
+        $this->postJson("/api/libros/{$libro->id}/existencias", [
+            'cantidad_venta' => 2,
+            'cantidad_sala' => 1,
+        ])->assertOk()
+            ->assertJsonPath('stock_venta', 12)
+            ->assertJsonPath('stock_sala', 6);
+
+        // Rechaza superar el límite máximo acumulado
+        $this->postJson("/api/libros/{$libro->id}/existencias", [
+            'cantidad_venta' => 999999,
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseHas('libros', [
+            'id' => $libro->id,
+            'stock_venta' => 12,
+            'stock_sala' => 6,
+        ]);
+    }
+
+    public function test_valida_formato_de_isbn_titulo_autor_y_limite_de_sinopsis(): void
+    {
+        Sanctum::actingAs(User::factory()->gerente()->create());
+
+        // Rechaza ISBN inválido, título solo símbolos, autor con números y sinopsis > 2000
+        $this->postJson('/api/libros', [
+            'isbn' => 'NO-ES-ISBN',
+            'titulo' => '---',
+            'autor' => 'Juan Perez 123',
+            'categoria' => 'Literatura',
+            'descripcion' => str_repeat('a', 2001),
+            'precio_venta' => '50.00',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['isbn', 'titulo', 'autor', 'descripcion']);
+
+        // Rechaza autor con menos de 2 letras
+        $this->postJson('/api/libros', [
+            'isbn' => '978-99954-18-21-2',
+            'titulo' => 'Libro Corto',
+            'autor' => '...',
+            'categoria' => 'Literatura',
+            'precio_venta' => '50.00',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['autor']);
+
+        // Acepta ISBN boliviano, título con números y múltiples autores con tildes/apóstrofe
+        $this->postJson('/api/libros', [
+            'isbn' => '978-99954-18-21-2',
+            'titulo' => 'Bolivia 200 años: Historia',
+            'autor' => "K'anchay Mamani, M. Suárez-Arana & O'Connor",
+            'categoria' => 'Historia y Filosofía',
+            'descripcion' => str_repeat('a', 2000),
+            'precio_venta' => '120.00',
+        ])->assertCreated();
+
+        // Acepta ISBN-10 terminado en X
+        $this->postJson('/api/libros', [
+            'isbn' => '0-8044-2957-X',
+            'titulo' => '1984',
+            'autor' => 'George Orwell',
+            'categoria' => 'Literatura',
+            'precio_venta' => '80.00',
+        ])->assertCreated();
+
+        // Buscar portada rechaza ISBN inválido
+        $this->getJson('/api/libros/buscar-portada?isbn=abc123')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['isbn']);
+
+        // Registro público y pase visitante rechazan números en nombre y aceptan nombres bolivianos
+        $this->postJson('/api/auth/register', [
+            'nombre' => 'Carlos 123',
+            'email' => 'invalido@patolandia.bo',
+            'password' => 'Secreto123!',
+            'password_confirmation' => 'Secreto123!',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['nombre']);
+
+        $this->postJson('/api/auth/register', [
+            'nombre' => "Ana María Torrez Vda. de K'anchay",
+            'email' => 'valido@patolandia.bo',
+            'password' => 'Secreto123!',
+            'password_confirmation' => 'Secreto123!',
+        ])->assertCreated();
+
+        // Cargo solo números o muy corto se rechaza
+        $this->postJson('/api/usuarios', [
+            'nombre' => 'Luis Quispe',
+            'email' => 'luis@patolandia.bo',
+            'password' => 'Secreto123!',
+            'rol' => 'cajero',
+            'cargo' => '12345',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['cargo']);
+    }
+
 }

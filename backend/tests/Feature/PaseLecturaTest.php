@@ -51,19 +51,29 @@ class PaseLecturaTest extends TestCase
 
         $cajaId = $this->postJson('/api/cajas/abrir', [
             'monto_inicial' => 100,
+            'observacion_apertura' => 'Apertura de prueba',
         ])->json('id');
 
-        // Requiere minutos_totales cuando tipo = por_hora
+        // Requiere minutos_totales cuando tipo = por_hora y solo permite 1, 2, 3 o 4 horas (60, 120, 180, 240)
         $this->postJson('/api/pases', [
             'tipo' => 'por_hora',
             'nombre_visitante' => 'Sin minutos',
         ])->assertUnprocessable()
             ->assertJsonValidationErrors(['minutos_totales']);
 
-        // Pase por_hora (90 minutos -> 2 horas cobradas = 20.00 Bs), ignorando tarifa cliente
+        foreach ([30, 90, 150, 300] as $minutosInvalidos) {
+            $this->postJson('/api/pases', [
+                'tipo' => 'por_hora',
+                'minutos_totales' => $minutosInvalidos,
+                'nombre_visitante' => 'Duración inválida',
+            ])->assertUnprocessable()
+                ->assertJsonValidationErrors(['minutos_totales']);
+        }
+
+        // Pase por_hora (120 minutos -> 2 horas cobradas = 20.00 Bs), ignorando tarifa cliente
         $paseHora = $this->postJson('/api/pases', [
             'tipo' => 'por_hora',
-            'minutos_totales' => 90,
+            'minutos_totales' => 120,
             'nombre_visitante' => 'Visitante Temporal',
             'tarifa' => 0.01,
             'metodo_pago' => 'qr',
@@ -73,7 +83,7 @@ class PaseLecturaTest extends TestCase
             ->assertJsonPath('tipo', 'por_hora')
             ->assertJsonPath('tarifa', '20.00')
             ->assertJsonPath('estado', 'emitido')
-            ->assertJsonPath('minutos_totales', 90)
+            ->assertJsonPath('minutos_totales', 120)
             ->assertJsonPath('minutos_consumidos', 0)
             ->assertJsonPath('fecha_inicio_vigencia', null);
 
@@ -142,7 +152,7 @@ class PaseLecturaTest extends TestCase
         $cajero = User::factory()->cajero()->create();
         Sanctum::actingAs($cajero);
 
-        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 50])->assertCreated();
+        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 50, 'observacion_apertura' => 'Apertura de prueba'])->assertCreated();
 
         $codigo = $this->postJson('/api/pases', [
             'tipo' => 'por_hora',
@@ -207,17 +217,17 @@ class PaseLecturaTest extends TestCase
         $cajero = User::factory()->cajero()->create();
         Sanctum::actingAs($cajero);
 
-        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 50])->assertCreated();
+        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 50, 'observacion_apertura' => 'Apertura de prueba'])->assertCreated();
 
         $codigoHora = $this->postJson('/api/pases', [
             'tipo' => 'por_hora',
             'minutos_totales' => 60,
-            'nombre_visitante' => 'Tardío 1',
+            'nombre_visitante' => 'Tardío Uno',
         ])->assertCreated()->json('codigo');
 
         $codigoDia = $this->postJson('/api/pases', [
             'tipo' => 'por_dia',
-            'nombre_visitante' => 'Tardío 2',
+            'nombre_visitante' => 'Tardío Dos',
         ])->assertCreated()->json('codigo');
 
         // A las 23:59:59 exactas sigue dentro de vigencia
@@ -251,7 +261,7 @@ class PaseLecturaTest extends TestCase
         $cajero = User::factory()->cajero()->create();
         Sanctum::actingAs($cajero);
 
-        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 50])->assertCreated();
+        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 50, 'observacion_apertura' => 'Apertura de prueba'])->assertCreated();
 
         $codigo = $this->postJson('/api/pases', [
             'tipo' => 'por_dia',
@@ -279,7 +289,7 @@ class PaseLecturaTest extends TestCase
         $cajero = User::factory()->cajero()->create();
 
         Sanctum::actingAs($cajero);
-        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 100])->assertCreated();
+        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 100, 'observacion_apertura' => 'Apertura de prueba'])->assertCreated();
 
         $codigoMensual = $this->postJson('/api/pases', [
             'tipo' => 'mensual',
@@ -331,7 +341,7 @@ class PaseLecturaTest extends TestCase
     {
         $cajero = User::factory()->cajero()->create();
         Sanctum::actingAs($cajero);
-        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 50])->assertCreated();
+        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 50, 'observacion_apertura' => 'Apertura de prueba'])->assertCreated();
 
         $this->postJson('/api/pases', [
             'tipo' => 'por_dia',

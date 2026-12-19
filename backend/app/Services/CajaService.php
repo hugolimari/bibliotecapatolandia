@@ -4,16 +4,19 @@ namespace App\Services;
 
 use App\Models\Caja;
 use App\Models\MovimientoCaja;
+use App\Models\Turno;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 class CajaService
 {
+    public const TOLERANCIA_TURNO_MINUTOS = 15;
     /**
      * Obtiene la caja abierta actual del empleado autenticado o null si no tiene una.
      */
@@ -26,12 +29,47 @@ class CajaService
     }
 
     /**
-     * Abre una nueva caja para el empleado si no posee otra abierta.
+     * Verifica si el empleado tiene un turno asignado que cubra el instante indicado (±15 min).
      */
-    public function abrir(User $empleado, string $montoInicial): Caja
+    public function estaEnTurnoActivo(User $empleado, CarbonImmutable $ahora): bool
+    {
+        if ($empleado->rol !== 'cajero') {
+            return true;
+        }
+
+        $desde = $ahora->subDay()->toDateString();
+        $hasta = $ahora->addDay()->toDateString();
+        $tz = $ahora->getTimezone();
+
+        $turnos = Turno::query()
+            ->where('empleado_id', $empleado->id)
+            ->whereDate('fecha', '>=', $desde)
+            ->whereDate('fecha', '<=', $hasta)
+            ->get(['fecha', 'hora_inicio', 'hora_fin']);
+
+        foreach ($turnos as $turno) {
+            $fechaStr = substr((string) $turno->getRawOriginal('fecha'), 0, 10);
+            $inicio = CarbonImmutable::parse("{$fechaStr} {$turno->hora_inicio}", $tz)
+                ->subMinutes(self::TOLERANCIA_TURNO_MINUTOS);
+            $fin = CarbonImmutable::parse("{$fechaStr} {$turno->hora_fin}", $tz)
+                ->addMinutes(self::TOLERANCIA_TURNO_MINUTOS);
+
+            if ($ahora->betweenIncluded($inicio, $fin)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Abre una nueva caja para el empleado si no posee otra abierta.
+     * Para cajeros fuera de turno (±15 min) exige observacion_apertura.
+     */
+    public function abrir(User $empleado, string $montoInicial, ?string $observacionApertura = null): Caja
     {
         try {
-            return DB::transaction(function () use ($empleado, $montoInicial): Caja {
+            return DB::transaction(function () use ($empleado, $montoInicial, $observacionApertura): Caja {
                 $existeAbierta = Caja::query()
                     ->where('empleado_id', $empleado->id)
                     ->where('abierta', true)
@@ -43,11 +81,25 @@ class CajaService
                     ], Response::HTTP_UNPROCESSABLE_ENTITY));
                 }
 
+                $ahora = CarbonImmutable::now();
+                $fueraDeTurno = $empleado->rol === 'cajero' && ! $this->estaEnTurnoActivo($empleado, $ahora);
+                $observacionLimpia = $observacionApertura !== null ? trim($observacionApertura) : '';
+
+                if ($fueraDeTurno && mb_strlen($observacionLimpia) < 5) {
+                    throw ValidationException::withMessages([
+                        'observacion_apertura' => [
+                            'Estás abriendo caja fuera de tu turno asignado. Indica brevemente el motivo (mínimo 5 caracteres).',
+                        ],
+                    ]);
+                }
+
                 $caja = Caja::create([
                     'empleado_id' => $empleado->id,
-                    'fecha_apertura' => CarbonImmutable::now(),
+                    'fecha_apertura' => $ahora,
                     'monto_inicial' => bcadd($montoInicial, '0', 2),
                     'abierta' => true,
+                    'fuera_de_turno' => $fueraDeTurno,
+                    'observacion_apertura' => $fueraDeTurno ? $observacionLimpia : null,
                 ]);
 
                 return $caja->refresh();

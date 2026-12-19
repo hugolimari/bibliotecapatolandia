@@ -20,6 +20,8 @@ class Caja extends Model
         'monto_esperado',
         'monto_final_declarado',
         'abierta',
+        'fuera_de_turno',
+        'observacion_apertura',
     ];
 
     protected function casts(): array
@@ -31,6 +33,7 @@ class Caja extends Model
             'monto_esperado' => 'decimal:2',
             'monto_final_declarado' => 'decimal:2',
             'abierta' => 'boolean',
+            'fuera_de_turno' => 'boolean',
         ];
     }
 

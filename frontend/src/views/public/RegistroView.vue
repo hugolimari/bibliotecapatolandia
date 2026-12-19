@@ -3,6 +3,12 @@ import { reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { Eye, EyeOff, UserPlus } from 'lucide-vue-next'
 import { useAuthStore } from '../../stores/authStore'
+import {
+  MENSAJE_NOMBRE_PERSONA,
+  PATRON_NOMBRE_PERSONA,
+  aplicarSanitizacionInput,
+  sanitizarNombrePersona,
+} from '../../utils/validacion'
 
 const authStore = useAuthStore()
 const router = useRouter()
@@ -72,12 +78,16 @@ async function registrar() {
             v-model="form.nombre"
             name="nombre"
             type="text"
+            minlength="2"
             maxlength="120"
+            :pattern="PATRON_NOMBRE_PERSONA"
+            :title="MENSAJE_NOMBRE_PERSONA"
             autocomplete="name"
             enterkeyhint="next"
             required
             placeholder="Ej. Ana María Torrez"
             class="input-editorial py-2.5"
+            @input="aplicarSanitizacionInput($event, sanitizarNombrePersona, (v) => (form.nombre = v))"
           />
         </div>
 
