@@ -7,6 +7,7 @@ import {
   CalendarClock,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   ExternalLink,
   LogOut,
   Menu,
@@ -55,6 +56,7 @@ const gruposNavegacion = computed(() => {
   if (authStore.esGerente) {
     catalogoEquipo.push(
       { to: '/admin/libros', label: 'Libros', icon: BookOpen },
+      { to: '/admin/auditoria', label: 'Auditoría Física', icon: ClipboardCheck },
       { to: '/admin/usuarios', label: 'Personal y Turnos', icon: Users },
     )
   }

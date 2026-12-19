@@ -627,4 +627,15 @@ dialog.drawer-editorial-left {
     height: auto !important;
     max-height: none !important;
   }
+
+  .codigo-barras-svg,
+  svg {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .etiqueta-imprimible {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }

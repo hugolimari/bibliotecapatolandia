@@ -36,12 +36,38 @@ class LibroService
         $termino = isset($filtros['q']) ? trim((string) $filtros['q']) : '';
         if ($termino !== '') {
             $patron = '%'.mb_strtolower($termino, 'UTF-8').'%';
+            $isbnCompacto = strtolower($this->normalizarIsbnCompacto($termino));
+            $buscarComoIsbn = strlen($isbnCompacto) >= 6
+                && preg_match('/^[0-9x\-\s]+$/i', $termino) === 1;
+            $isbnEquivalente = null;
+            if ($buscarComoIsbn) {
+                $upper = strtoupper($isbnCompacto);
+                if (strlen($upper) === 10) {
+                    $isbnEquivalente = $this->isbn10AIsbn13($upper);
+                } elseif (strlen($upper) === 13) {
+                    $isbnEquivalente = $this->isbn13AIsbn10($upper);
+                }
+            }
 
-            $query->where(function (Builder $subQuery) use ($patron): void {
+            $query->where(function (Builder $subQuery) use ($patron, $buscarComoIsbn, $isbnCompacto, $isbnEquivalente): void {
                 $subQuery->whereRaw('LOWER(titulo) LIKE ?', [$patron])
                     ->orWhereRaw('LOWER(autor) LIKE ?', [$patron])
                     ->orWhereRaw('LOWER(isbn) LIKE ?', [$patron])
                     ->orWhereRaw('LOWER(COALESCE(descripcion, \'\')) LIKE ?', [$patron]);
+
+                if ($buscarComoIsbn) {
+                    $subQuery->orWhereRaw(
+                        "REPLACE(REPLACE(LOWER(isbn), '-', ''), ' ', '') LIKE ?",
+                        ['%'.$isbnCompacto.'%']
+                    );
+
+                    if ($isbnEquivalente !== null) {
+                        $subQuery->orWhereRaw(
+                            "REPLACE(REPLACE(LOWER(isbn), '-', ''), ' ', '') = ?",
+                            [strtolower($isbnEquivalente)]
+                        );
+                    }
+                }
             });
         }
 
@@ -260,6 +286,267 @@ class LibroService
         }
 
         return ['encontrada' => false, 'portada_url' => null, 'fuente' => null];
+    }
+
+    /**
+     * Consulta Google Books y Open Library para autocompletar la ficha bibliográfica por ISBN.
+     *
+     * @return array{encontrada: bool, fuente: string|null, titulo: string|null, autor: string|null, descripcion: string|null, portada_url: string|null}
+     */
+    public function buscarFichaExterna(string $isbn): array
+    {
+        $isbnLimpio = $this->normalizarIsbnCompacto($isbn);
+        $vacia = [
+            'encontrada' => false,
+            'fuente' => null,
+            'titulo' => null,
+            'autor' => null,
+            'descripcion' => null,
+            'portada_url' => null,
+        ];
+
+        if ($isbnLimpio === '') {
+            return $vacia;
+        }
+
+        $titulo = null;
+        $autor = null;
+        $descripcion = null;
+        $portadaUrl = null;
+        $fuentes = [];
+
+        // 1. Google Books
+        try {
+            $gbResp = Http::timeout(5)->get('https://www.googleapis.com/books/v1/volumes', [
+                'q' => "isbn:{$isbnLimpio}",
+                'maxResults' => 1,
+            ]);
+
+            if ($gbResp->successful()) {
+                $info = $gbResp->json('items.0.volumeInfo');
+                if (is_array($info)) {
+                    $aporto = false;
+
+                    $rawTitulo = isset($info['title']) && is_string($info['title']) ? trim($info['title']) : '';
+                    $rawSubtitulo = isset($info['subtitle']) && is_string($info['subtitle']) ? trim($info['subtitle']) : '';
+                    if ($rawTitulo !== '') {
+                        $titulo = $rawSubtitulo !== '' ? "{$rawTitulo}: {$rawSubtitulo}" : $rawTitulo;
+                        $aporto = true;
+                    }
+
+                    if (! empty($info['authors']) && is_array($info['authors'])) {
+                        $autores = array_values(array_filter(
+                            array_map(fn ($a) => is_string($a) ? trim($a) : '', $info['authors']),
+                            fn (string $a) => $a !== ''
+                        ));
+                        if (! empty($autores)) {
+                            $autor = implode(', ', $autores);
+                            $aporto = true;
+                        }
+                    }
+
+                    if (isset($info['description']) && is_string($info['description'])) {
+                        $descLimpia = $this->limpiarTextoExterno($info['description']);
+                        if ($descLimpia !== '') {
+                            $descripcion = $descLimpia;
+                            $aporto = true;
+                        }
+                    }
+
+                    $links = $info['imageLinks'] ?? null;
+                    if (is_array($links)) {
+                        $thumb = $links['large'] ?? $links['medium'] ?? $links['thumbnail'] ?? $links['smallThumbnail'] ?? null;
+                        if (is_string($thumb) && $thumb !== '') {
+                            $urlLimpia = preg_replace('/^http:\/\//i', 'https://', $thumb) ?? $thumb;
+                            $portadaUrl = str_replace('&edge=curl', '', $urlLimpia);
+                            $aporto = true;
+                        }
+                    }
+
+                    if ($aporto) {
+                        $fuentes[] = 'Google Books';
+                    }
+                }
+            }
+        } catch (Throwable) {
+            // Continuamos con Open Library como respaldo.
+        }
+
+        // 2. Open Library si falta algún campo
+        if ($titulo === null || $autor === null || $descripcion === null || $portadaUrl === null) {
+            try {
+                $bibkey = "ISBN:{$isbnLimpio}";
+                $olResp = Http::timeout(5)->get('https://openlibrary.org/api/books', [
+                    'bibkeys' => $bibkey,
+                    'format' => 'json',
+                    'jscmd' => 'data',
+                ]);
+
+                if ($olResp->successful()) {
+                    $data = $olResp->json($bibkey);
+                    if (is_array($data)) {
+                        $aporto = false;
+
+                        if ($titulo === null && isset($data['title']) && is_string($data['title'])) {
+                            $rawTitulo = trim($data['title']);
+                            $rawSubtitulo = isset($data['subtitle']) && is_string($data['subtitle']) ? trim($data['subtitle']) : '';
+                            if ($rawTitulo !== '') {
+                                $titulo = $rawSubtitulo !== '' ? "{$rawTitulo}: {$rawSubtitulo}" : $rawTitulo;
+                                $aporto = true;
+                            }
+                        }
+
+                        if ($autor === null && ! empty($data['authors']) && is_array($data['authors'])) {
+                            $autores = [];
+                            foreach ($data['authors'] as $item) {
+                                if (is_array($item) && isset($item['name']) && is_string($item['name'])) {
+                                    $nombre = trim($item['name']);
+                                    if ($nombre !== '') {
+                                        $autores[] = $nombre;
+                                    }
+                                }
+                            }
+                            if (! empty($autores)) {
+                                $autor = implode(', ', $autores);
+                                $aporto = true;
+                            }
+                        }
+
+                        if ($descripcion === null) {
+                            $textoOl = null;
+                            if (! empty($data['excerpts']) && is_array($data['excerpts'])) {
+                                $first = $data['excerpts'][0]['text'] ?? null;
+                                if (is_string($first)) {
+                                    $textoOl = $first;
+                                }
+                            }
+                            if ($textoOl === null && isset($data['notes'])) {
+                                $textoOl = is_string($data['notes'])
+                                    ? $data['notes']
+                                    : (is_array($data['notes']) && isset($data['notes']['value']) && is_string($data['notes']['value'])
+                                        ? $data['notes']['value']
+                                        : null);
+                            }
+                            if ($textoOl === null && isset($data['description'])) {
+                                $textoOl = is_string($data['description'])
+                                    ? $data['description']
+                                    : (is_array($data['description']) && isset($data['description']['value']) && is_string($data['description']['value'])
+                                        ? $data['description']['value']
+                                        : null);
+                            }
+                            if ($textoOl !== null) {
+                                $descLimpia = $this->limpiarTextoExterno($textoOl);
+                                if ($descLimpia !== '') {
+                                    $descripcion = $descLimpia;
+                                    $aporto = true;
+                                }
+                            }
+                        }
+
+                        if ($portadaUrl === null && isset($data['cover']) && is_array($data['cover'])) {
+                            $cover = $data['cover']['large'] ?? $data['cover']['medium'] ?? $data['cover']['small'] ?? null;
+                            if (is_string($cover) && trim($cover) !== '') {
+                                $portadaUrl = preg_replace('/^http:\/\//i', 'https://', trim($cover)) ?? trim($cover);
+                                $aporto = true;
+                            }
+                        }
+
+                        if ($aporto) {
+                            $fuentes[] = 'Open Library';
+                        }
+                    }
+                }
+            } catch (Throwable) {
+                // Sin datos adicionales en Open Library.
+            }
+        }
+
+        // 3. Reutilizar búsqueda directa de portada si aún falta
+        if ($portadaUrl === null) {
+            $busquedaPortada = $this->buscarPortadaExterna($isbnLimpio);
+            if ($busquedaPortada['encontrada'] && is_string($busquedaPortada['portada_url'])) {
+                $portadaUrl = $busquedaPortada['portada_url'];
+                if ($busquedaPortada['fuente'] !== null && ! in_array($busquedaPortada['fuente'], $fuentes, true)) {
+                    $fuentes[] = $busquedaPortada['fuente'];
+                }
+            }
+        }
+
+        if ($titulo !== null) {
+            $titulo = Str::limit($titulo, 200, '');
+        }
+        if ($autor !== null) {
+            $autor = Str::limit($autor, 150, '');
+        }
+        if ($descripcion !== null) {
+            $descripcion = Str::limit($descripcion, 2000, '');
+        }
+
+        $encontrada = $titulo !== null || $autor !== null || $descripcion !== null || $portadaUrl !== null;
+
+        return [
+            'encontrada' => $encontrada,
+            'fuente' => ! empty($fuentes) ? implode(' / ', array_unique($fuentes)) : null,
+            'titulo' => $titulo,
+            'autor' => $autor,
+            'descripcion' => $descripcion,
+            'portada_url' => $portadaUrl,
+        ];
+    }
+
+    private function limpiarTextoExterno(string $texto): string
+    {
+        $sinHtml = html_entity_decode(strip_tags($texto), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        return trim((string) preg_replace('/\s+/u', ' ', $sinHtml));
+    }
+
+    private function normalizarIsbnCompacto(string $valor): string
+    {
+        $compacto = strtoupper((string) preg_replace('/[^0-9Xx]/', '', $valor));
+        if (preg_match('/^(978|979)\d{15}$/', $compacto) === 1) {
+            return substr($compacto, 0, 13);
+        }
+
+        return $compacto;
+    }
+
+    private function isbn10AIsbn13(string $isbn10): ?string
+    {
+        if (preg_match('/^\d{9}[\dX]$/', $isbn10) !== 1) {
+            return null;
+        }
+
+        $base = '978'.substr($isbn10, 0, 9);
+        $suma = 0;
+        for ($i = 0; $i < 12; $i++) {
+            $digito = (int) $base[$i];
+            $suma += ($i % 2 === 0) ? $digito : ($digito * 3);
+        }
+        $check = (10 - ($suma % 10)) % 10;
+
+        return $base.$check;
+    }
+
+    private function isbn13AIsbn10(string $isbn13): ?string
+    {
+        if (preg_match('/^978\d{10}$/', $isbn13) !== 1) {
+            return null;
+        }
+
+        $base = substr($isbn13, 3, 9);
+        $suma = 0;
+        for ($i = 0; $i < 9; $i++) {
+            $suma += (int) $base[$i] * (10 - $i);
+        }
+        $resto = 11 - ($suma % 11);
+        $check = match ($resto) {
+            10 => 'X',
+            11 => '0',
+            default => (string) $resto,
+        };
+
+        return $base.$check;
     }
 
     /**

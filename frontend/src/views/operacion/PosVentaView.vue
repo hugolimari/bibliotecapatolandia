@@ -17,9 +17,13 @@ import {
   User,
   X,
 } from 'lucide-vue-next'
+import CodigoBarrasSvg from '../../components/CodigoBarrasSvg.vue'
+import IndicadorLector from '../../components/IndicadorLector.vue'
+import { esRamaScannerActiva, useBarcodeScanner } from '../../composables/useBarcodeScanner'
 import { useAuthStore } from '../../stores/authStore'
 import { useCajaStore } from '../../stores/cajaStore'
 import api, { extraerMensajeError } from '../../services/api'
+import { coincideIsbn, emitirTonoLector, normalizarIsbnCompacto } from '../../utils/codigosBarra'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
 import {
   METODOS_PAGO,
@@ -62,6 +66,135 @@ const ticketMovilAbierto = ref(false)
 const toastVenta = ref(null)
 let toastTimer = null
 
+const avisoEscaneo = ref(null)
+const libroRecienEscaneadoId = ref(null)
+const ventaDestacadaId = ref(null)
+let avisoEscaneoTimer = null
+let resaltadoTimer = null
+
+function mostrarAvisoEscaneo(mensaje, tipo = 'ok') {
+  clearTimeout(avisoEscaneoTimer)
+  avisoEscaneo.value = { mensaje, tipo }
+  notificarEscaneo(mensaje, tipo)
+  avisoEscaneoTimer = setTimeout(() => {
+    avisoEscaneo.value = null
+  }, 4200)
+}
+
+function resaltarLibroCarrito(libroId) {
+  clearTimeout(resaltadoTimer)
+  libroRecienEscaneadoId.value = libroId
+  resaltadoTimer = setTimeout(() => {
+    libroRecienEscaneadoId.value = null
+  }, 1500)
+}
+
+function buscarLibroPorIsbn(isbn) {
+  return libros.value.find((l) => coincideIsbn(l.isbn, isbn)) ?? null
+}
+
+function procesarCodigoEscaneado(scan, { desdeInput = false } = {}) {
+  if (desdeInput) {
+    busqueda.value = ''
+  }
+
+  if (scan.tipo === 'isbn') {
+    if (!cajaStore.tieneCajaAbierta) {
+      emitirTonoLector('aviso')
+      mostrarAvisoEscaneo('Abre una caja antes de escanear libros para vender.', 'aviso')
+      return
+    }
+
+    const libro = buscarLibroPorIsbn(scan.isbn)
+    if (!libro) {
+      emitirTonoLector('error')
+      mostrarAvisoEscaneo(`ISBN ${scan.isbn} no encontrado en el catálogo.`, 'error')
+      return
+    }
+
+    if (libro.stock_venta <= 0) {
+      emitirTonoLector('error')
+      mostrarAvisoEscaneo(`"${libro.titulo}" no tiene stock para venta.`, 'error')
+      return
+    }
+
+    if (cantidadEnCarrito(libro.id) >= libro.stock_venta) {
+      emitirTonoLector('aviso')
+      mostrarAvisoEscaneo(`Stock máximo en carrito para "${libro.titulo}" (${libro.stock_venta} u.).`, 'aviso')
+      return
+    }
+
+    agregarAlCarrito(libro)
+    resaltarLibroCarrito(libro.id)
+    emitirTonoLector('ok')
+    mostrarAvisoEscaneo(`+1 "${libro.titulo}" agregado al ticket.`, 'ok')
+    return
+  }
+
+  if (scan.tipo === 'usuario') {
+    clienteIdInput.value = String(scan.usuarioId)
+    mostrarClienteId.value = true
+    emitirTonoLector('ok')
+    mostrarAvisoEscaneo(`Cliente #${scan.usuarioId} asociado a la venta.`, 'ok')
+    return
+  }
+
+  if (scan.tipo === 'venta') {
+    ventaDestacadaId.value = scan.ventaId
+    emitirTonoLector('ok')
+    mostrarAvisoEscaneo(`Buscando comprobante ${scan.codigo} en el historial.`, 'ok')
+    abrirHistorial()
+    return
+  }
+
+  emitirTonoLector('error')
+  mostrarAvisoEscaneo(`Código no reconocido en POS: ${scan.raw || scan.valor}`, 'error')
+}
+
+function procesarEnterBusqueda() {
+  const q = busqueda.value.trim()
+  if (!q) return
+
+  const qCompacto = normalizarIsbnCompacto(q)
+  if (/^[0-9Xx\-\s]+$/.test(q) && qCompacto.length >= 10) {
+    procesarCodigoEscaneado({ tipo: 'isbn', isbn: qCompacto, raw: q }, { desdeInput: true })
+    return
+  }
+
+  if (librosFiltrados.value.length === 1) {
+    const unico = librosFiltrados.value[0]
+    if (!cajaStore.tieneCajaAbierta) {
+      emitirTonoLector('aviso')
+      mostrarAvisoEscaneo('Abre una caja antes de agregar libros.', 'aviso')
+      return
+    }
+    if (puedeAgregarLibro(unico)) {
+      agregarAlCarrito(unico)
+      resaltarLibroCarrito(unico.id)
+      emitirTonoLector('ok')
+      mostrarAvisoEscaneo(`+1 "${unico.titulo}" agregado al ticket.`, 'ok')
+      busqueda.value = ''
+    } else if (unico.stock_venta <= 0) {
+      emitirTonoLector('error')
+      mostrarAvisoEscaneo(`"${unico.titulo}" no tiene stock para venta.`, 'error')
+    } else {
+      emitirTonoLector('aviso')
+      mostrarAvisoEscaneo(`Stock máximo en carrito para "${unico.titulo}".`, 'aviso')
+    }
+  }
+}
+
+const {
+  sonidoActivo,
+  alternarSonido,
+  ultimoEscaneo,
+  anuncioAccesible,
+  notificarEscaneo,
+} = useBarcodeScanner({
+  onScan: procesarCodigoEscaneado,
+  ignorarConDialogoAbierto: true,
+})
+
 const categoriasDisponibles = computed(() => {
   const set = new Set()
   for (const l of libros.value) {
@@ -72,15 +205,26 @@ const categoriasDisponibles = computed(() => {
 
 const librosFiltrados = computed(() => {
   const q = busqueda.value.trim().toLowerCase()
+  const qCompacto = normalizarIsbnCompacto(q).toLowerCase()
+  const pareceIsbn = qCompacto.length >= 6 && /^[0-9x\-\s]+$/i.test(q)
   return libros.value.filter((libro) => {
     const coincideCat = !categoriaFiltro.value || libro.categoria === categoriaFiltro.value
     if (!coincideCat) return false
     if (!q) return true
-    return (
+    if (
       libro.titulo.toLowerCase().includes(q) ||
       libro.autor.toLowerCase().includes(q) ||
       libro.isbn.toLowerCase().includes(q)
-    )
+    ) {
+      return true
+    }
+    if (pareceIsbn) {
+      return (
+        normalizarIsbnCompacto(libro.isbn).toLowerCase().includes(qCompacto) ||
+        coincideIsbn(libro.isbn, qCompacto)
+      )
+    }
+    return false
   })
 })
 
@@ -241,7 +385,9 @@ function abrirHistorial() {
 }
 
 function cerrarHistorial() {
-  cerrarDialogo(drawerHistorialRef.value)
+  cerrarDialogo(drawerHistorialRef.value, () => {
+    ventaDestacadaId.value = null
+  })
 }
 
 async function confirmarVenta() {
@@ -291,7 +437,7 @@ function manejarAtajosTeclado(event) {
   const tag = event.target?.tagName?.toLowerCase()
   const estaEnInput = tag === 'input' || tag === 'textarea' || tag === 'select'
 
-  if (event.key === '/' && !estaEnInput && !event.ctrlKey && !event.metaKey && !event.altKey) {
+  if (event.key === '/' && !estaEnInput && !event.ctrlKey && !event.metaKey && !event.altKey && !esRamaScannerActiva()) {
     event.preventDefault()
     inputBusquedaRef.value?.focus()
     inputBusquedaRef.value?.select()
@@ -317,6 +463,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', manejarAtajosTeclado)
   clearTimeout(toastTimer)
+  clearTimeout(avisoEscaneoTimer)
+  clearTimeout(resaltadoTimer)
 })
 </script>
 
@@ -376,7 +524,15 @@ onBeforeUnmount(() => {
             </span>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <IndicadorLector
+              :sonido-activo="sonidoActivo"
+              :ultimo-escaneo="ultimoEscaneo"
+              :anuncio-accesible="anuncioAccesible"
+              etiqueta="Lector listo"
+              @alternar-sonido="alternarSonido"
+            />
+
             <button
               type="button"
               class="inline-flex items-center gap-1.5 rounded-[4px] border border-borde-fuerte bg-superficie px-2.5 py-1.5 text-xs font-medium text-espresso transition-colors hover:border-espresso hover:bg-papel-alt"
@@ -462,8 +618,11 @@ onBeforeUnmount(() => {
               ref="inputBusquedaRef"
               v-model="busqueda"
               type="search"
-              placeholder="Buscar título, autor o ISBN..."
+              data-scanner-input="true"
+              data-scanner-clear="true"
+              placeholder="Buscar o escanear ISBN, título o autor..."
               class="input-editorial py-2 pl-9 pr-12"
+              @keydown.enter.prevent="procesarEnterBusqueda"
             />
             <kbd
               class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-[2px] border border-borde-fuerte bg-papel px-1.5 py-0.5 font-mono text-[0.625rem] font-medium text-mist"
@@ -471,6 +630,29 @@ onBeforeUnmount(() => {
             >
               /
             </kbd>
+          </div>
+
+          <div
+            v-if="avisoEscaneo"
+            :role="avisoEscaneo.tipo === 'error' ? 'alert' : 'status'"
+            class="no-print flex items-center justify-between gap-2 rounded-[2px] border px-3 py-1.5 text-xs"
+            :class="
+              avisoEscaneo.tipo === 'error'
+                ? 'border-alerta-borde bg-alerta-fondo text-alerta'
+                : avisoEscaneo.tipo === 'aviso'
+                  ? 'border-advertencia-borde bg-advertencia-fondo text-advertencia'
+                  : 'border-exito-borde bg-exito-fondo text-exito'
+            "
+          >
+            <span class="truncate font-medium">{{ avisoEscaneo.mensaje }}</span>
+            <button
+              type="button"
+              class="shrink-0 rounded-[2px] p-0.5 opacity-75 hover:opacity-100"
+              aria-label="Ocultar aviso de escaneo"
+              @click="avisoEscaneo = null"
+            >
+              <X class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+            </button>
           </div>
 
           <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Categorías POS">
@@ -676,7 +858,8 @@ onBeforeUnmount(() => {
             <div
               v-for="item in carrito"
               :key="item.libro.id"
-              class="py-3 first:pt-1"
+              class="rounded-[2px] px-1.5 py-3 transition-colors first:pt-1"
+              :class="libroRecienEscaneadoId === item.libro.id ? 'bg-exito-fondo/80' : ''"
             >
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0 flex-1">
@@ -1131,6 +1314,20 @@ onBeforeUnmount(() => {
           </span>
         </div>
 
+        <div class="mt-4 flex flex-col items-center justify-center rounded-[2px] border border-borde bg-white px-3 py-2.5">
+          <CodigoBarrasSvg
+            :valor="`VNT-${comprobanteVenta.id}`"
+            formato="CODE128"
+            :alto="38"
+            :ancho-barra="1.4"
+            :tamano-fuente="11"
+            :etiqueta-aria="`Código de comprobante VNT-${comprobanteVenta.id}`"
+          />
+          <p class="mt-1 font-mono text-[0.625rem] uppercase tracking-wider text-mist">
+            Comprobante interno no fiscal
+          </p>
+        </div>
+
         <div class="no-print mt-5 flex justify-end gap-2 border-t border-borde pt-4">
           <button type="button" class="btn-secundario text-xs" @click="cerrarComprobante">
             Cerrar
@@ -1200,6 +1397,7 @@ onBeforeUnmount(() => {
             v-for="venta in ventasRecientes"
             :key="venta.id"
             class="p-3.5 transition-colors hover:bg-papel-alt/40"
+            :class="ventaDestacadaId === venta.id ? 'bg-advertencia-fondo/70 ring-1 ring-inset ring-advertencia-borde' : ''"
           >
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">

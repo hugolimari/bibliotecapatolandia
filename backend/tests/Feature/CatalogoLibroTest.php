@@ -573,4 +573,147 @@ class CatalogoLibroTest extends TestCase
             ->assertJsonValidationErrors(['cargo']);
     }
 
+    public function test_busqueda_isbn_ignora_guiones_recorta_ean5_y_valida_unicidad_normalizada(): void
+    {
+        $libro = Libro::create([
+            'isbn' => '978-0132350884',
+            'titulo' => 'Código Limpio',
+            'autor' => 'Robert C. Martin',
+            'categoria' => 'Programación',
+            'precio_venta' => '185.00',
+            'stock_venta' => 5,
+            'stock_sala' => 2,
+        ]);
+
+        // Búsqueda sin guiones y con suplemento EAN-5 (18 dígitos)
+        $this->getJson('/api/catalogo?q=9780132350884')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.id', $libro->id);
+
+        $this->getJson('/api/catalogo?q=978013235088452999')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.id', $libro->id);
+
+        // Equivalencia ISBN-10 -> ISBN-13
+        $this->getJson('/api/catalogo?q=0132350882')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.id', $libro->id);
+
+        $gerente = User::factory()->gerente()->create();
+        Sanctum::actingAs($gerente);
+
+        $this->getJson('/api/libros?q=9780132350884')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.id', $libro->id);
+
+        // Rechaza duplicado normalizado al crear
+        $this->postJson('/api/libros', [
+            'isbn' => '9780132350884',
+            'titulo' => 'Duplicado sin guiones',
+            'autor' => 'Robert C. Martin',
+            'categoria' => 'Programación',
+            'precio_venta' => '185.00',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['isbn']);
+
+        // Permite actualizar el propio libro quitando o cambiando guiones
+        $this->putJson("/api/libros/{$libro->id}", [
+            'isbn' => '9780132350884',
+        ])->assertOk()
+            ->assertJsonPath('isbn', '9780132350884');
+
+        // Rechaza chocar con otro libro existente al actualizar
+        $otro = Libro::create([
+            'isbn' => '978-0135957059',
+            'titulo' => 'El Programador Pragmático',
+            'autor' => 'David Thomas',
+            'categoria' => 'Programación',
+            'precio_venta' => '170.00',
+            'stock_venta' => 3,
+            'stock_sala' => 1,
+        ]);
+
+        $this->putJson("/api/libros/{$otro->id}", [
+            'isbn' => '978-013-235088-4',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['isbn']);
+    }
+
+    public function test_buscar_ficha_externa_usa_google_books_fallback_open_library_y_permisos(): void
+    {
+        $cajero = User::factory()->cajero()->create();
+        Sanctum::actingAs($cajero);
+        $this->getJson('/api/libros/buscar-ficha?isbn=9780132350884')->assertForbidden();
+
+        $gerente = User::factory()->gerente()->create();
+        Sanctum::actingAs($gerente);
+
+        $this->getJson('/api/libros/buscar-ficha?isbn=abc123')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['isbn']);
+
+        // Caso 1: Google Books responde con ficha completa
+        Http::fake([
+            'www.googleapis.com/*' => Http::response([
+                'items' => [
+                    [
+                        'volumeInfo' => [
+                            'title' => 'Clean Code',
+                            'subtitle' => 'A Handbook of Agile Software Craftsmanship',
+                            'authors' => ['Robert C. Martin'],
+                            'description' => '<p>Even bad code can function.</p>',
+                            'imageLinks' => [
+                                'thumbnail' => 'http://books.google.com/books/content?id=123&edge=curl',
+                            ],
+                        ],
+                    ],
+                ],
+            ], 200),
+            'openlibrary.org/*' => Http::response([], 200),
+            'covers.openlibrary.org/*' => Http::response('', 404),
+        ]);
+
+        $this->getJson('/api/libros/buscar-ficha?isbn=978-0132350884')
+            ->assertOk()
+            ->assertJsonPath('encontrada', true)
+            ->assertJsonPath('fuente', 'Google Books')
+            ->assertJsonPath('titulo', 'Clean Code: A Handbook of Agile Software Craftsmanship')
+            ->assertJsonPath('autor', 'Robert C. Martin')
+            ->assertJsonPath('descripcion', 'Even bad code can function.')
+            ->assertJsonPath('portada_url', 'https://books.google.com/books/content?id=123');
+
+        // Caso 2: Google Books vacío -> fallback a Open Library
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake([
+            'www.googleapis.com/*' => Http::response(['items' => []], 200),
+            'openlibrary.org/*' => Http::response([
+                'ISBN:9780135957059' => [
+                    'title' => 'The Pragmatic Programmer',
+                    'authors' => [
+                        ['name' => 'David Thomas'],
+                        ['name' => 'Andrew Hunt'],
+                    ],
+                    'excerpts' => [
+                        ['text' => 'Guía esencial de desarrollo de software.'],
+                    ],
+                    'cover' => [
+                        'large' => 'https://covers.openlibrary.org/b/id/999-L.jpg',
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $this->getJson('/api/libros/buscar-ficha?isbn=9780135957059')
+            ->assertOk()
+            ->assertJsonPath('encontrada', true)
+            ->assertJsonPath('fuente', 'Open Library')
+            ->assertJsonPath('titulo', 'The Pragmatic Programmer')
+            ->assertJsonPath('autor', 'David Thomas, Andrew Hunt')
+            ->assertJsonPath('descripcion', 'Guía esencial de desarrollo de software.')
+            ->assertJsonPath('portada_url', 'https://covers.openlibrary.org/b/id/999-L.jpg');
+    }
 }

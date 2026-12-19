@@ -86,6 +86,12 @@ const router = createRouter({
       meta: { requiresAuth: true, roles: ['gerente'] },
     },
     {
+      path: '/admin/auditoria',
+      name: 'admin-auditoria',
+      component: () => import('../views/admin/AuditoriaInventarioView.vue'),
+      meta: { requiresAuth: true, roles: ['gerente'] },
+    },
+    {
       path: '/admin/usuarios',
       name: 'admin-usuarios',
       component: () => import('../views/admin/UsuariosTurnosView.vue'),

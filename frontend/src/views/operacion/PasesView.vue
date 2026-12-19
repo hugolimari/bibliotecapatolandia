@@ -16,9 +16,13 @@ import {
   X,
   XCircle,
 } from 'lucide-vue-next'
+import CodigoBarrasSvg from '../../components/CodigoBarrasSvg.vue'
+import IndicadorLector from '../../components/IndicadorLector.vue'
+import { useBarcodeScanner } from '../../composables/useBarcodeScanner'
 import { useAuthStore } from '../../stores/authStore'
 import { useCajaStore } from '../../stores/cajaStore'
 import api, { extraerMensajeError } from '../../services/api'
+import { emitirTonoLector, normalizarPrefijoLayout } from '../../utils/codigosBarra'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
 import {
   MENSAJE_NOMBRE_PERSONA,
@@ -226,9 +230,106 @@ async function emitirPase() {
   }
 }
 
+const CLAVE_MODO_AUTO_PASE = 'patolandia_pase_escaneo_auto'
+const modoEscaneoAutomatico = ref(
+  typeof window === 'undefined'
+    ? true
+    : window.localStorage?.getItem(CLAVE_MODO_AUTO_PASE) !== '0',
+)
+
+watch(modoEscaneoAutomatico, (activo) => {
+  try {
+    window.localStorage?.setItem(CLAVE_MODO_AUTO_PASE, activo ? '1' : '0')
+  } catch {
+    // Ignorar errores de almacenamiento
+  }
+})
+
+async function procesarCodigoEscaneado(scan) {
+  if (scan.tipo === 'usuario') {
+    formEmision.usuario_id = String(scan.usuarioId)
+    errorEmision.value = ''
+    mensajeExito.value = `Usuario #${scan.usuarioId} cargado para emitir pase.`
+    emitirTonoLector('ok')
+    notificarEscaneo(`Usuario #${scan.usuarioId} cargado`, 'ok')
+    return
+  }
+
+  if (scan.tipo !== 'pase') {
+    const rawNormalizado = normalizarPrefijoLayout(scan.raw || scan.valor)
+    if (!/^PL-[A-Z0-9]{4,30}$/.test(rawNormalizado)) {
+      emitirTonoLector('error')
+      notificarEscaneo(`Código no válido en pases: ${scan.raw || scan.valor}`, 'error')
+      return
+    }
+    scan = { tipo: 'pase', codigo: rawNormalizado, raw: scan.raw }
+  }
+
+  codigoConsulta.value = scan.codigo
+  const ok = await consultarPase(scan.codigo)
+  if (!ok || !paseActual.value) {
+    emitirTonoLector('error')
+    notificarEscaneo(`Pase ${scan.codigo} no encontrado`, 'error')
+    return
+  }
+
+  panelControlRef.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+
+  if (!modoEscaneoAutomatico.value) {
+    emitirTonoLector('ok')
+    notificarEscaneo(`Pase ${paseActual.value.codigo} consultado`, 'ok')
+    return
+  }
+
+  const estado = paseActual.value.estado
+  if (estado === 'emitido' || estado === 'pausado') {
+    await validarIngreso()
+    const permitido = Boolean(resultadoValidacion.value?.permitido)
+    emitirTonoLector(permitido ? 'ok' : 'error')
+    notificarEscaneo(
+      permitido ? `Ingreso permitido: ${paseActual.value.codigo}` : `Acceso denegado: ${paseActual.value.codigo}`,
+      permitido ? 'ok' : 'error',
+    )
+    return
+  }
+
+  if (estado === 'activo' && paseActual.value.tipo === 'por_hora') {
+    await pausarPase()
+    emitirTonoLector('ok')
+    notificarEscaneo(`Salida pausada: ${paseActual.value.codigo}`, 'ok')
+    return
+  }
+
+  if (estado === 'activo') {
+    resultadoValidacion.value = {
+      permitido: true,
+      mensaje: 'Pase vigente con acceso libre activo.',
+      pase: paseActual.value,
+    }
+    emitirTonoLector('ok')
+    notificarEscaneo(`Pase vigente: ${paseActual.value.codigo}`, 'ok')
+    return
+  }
+
+  await validarIngreso()
+  emitirTonoLector('error')
+  notificarEscaneo(`Acceso denegado (${estado}): ${paseActual.value.codigo}`, 'error')
+}
+
+const {
+  sonidoActivo,
+  alternarSonido,
+  ultimoEscaneo,
+  anuncioAccesible,
+  notificarEscaneo,
+} = useBarcodeScanner({
+  onScan: procesarCodigoEscaneado,
+  ignorarConDialogoAbierto: true,
+})
+
 async function consultarPase(codigoOverride = null) {
-  const codigo = (codigoOverride ?? codigoConsulta.value).trim().toUpperCase()
-  if (!codigo) return
+  const codigo = normalizarPrefijoLayout(codigoOverride ?? codigoConsulta.value)
+  if (!codigo) return false
 
   codigoConsulta.value = codigo
   errorGeneral.value = ''
@@ -238,9 +339,11 @@ async function consultarPase(codigoOverride = null) {
   try {
     const { data } = await api.get(`/pases/${encodeURIComponent(codigo)}`)
     paseActual.value = data
+    return true
   } catch (err) {
     paseActual.value = null
     errorGeneral.value = extraerMensajeError(err, `No se encontró el pase ${codigo}.`)
+    return false
   } finally {
     procesandoAccion.value = false
   }
@@ -570,13 +673,28 @@ onBeforeUnmount(() => {
 
       <!-- Panel de validación por código -->
       <section ref="panelControlRef" class="panel-editorial scroll-mt-16 p-5 lg:col-span-7">
-        <div class="no-print flex items-center gap-2 border-b border-borde pb-3">
-          <QrCode class="h-4 w-4 text-midnight" :stroke-width="1.75" aria-hidden="true" />
-          <h2 class="font-serif text-xl font-semibold text-espresso">Control de acceso por código</h2>
+        <div class="no-print flex flex-wrap items-center justify-between gap-2 border-b border-borde pb-3">
+          <div class="flex items-center gap-2">
+            <QrCode class="h-4 w-4 text-midnight" :stroke-width="1.75" aria-hidden="true" />
+            <h2 class="font-serif text-xl font-semibold text-espresso">Control de acceso por código</h2>
+          </div>
+          <IndicadorLector
+            :sonido-activo="sonidoActivo"
+            :ultimo-escaneo="ultimoEscaneo"
+            :anuncio-accesible="anuncioAccesible"
+            etiqueta="Lector listo"
+            @alternar-sonido="alternarSonido"
+          />
         </div>
-        <p class="no-print mt-2 text-xs text-mist">
-          Escanea o ingresa un código de pase (<span class="font-mono text-espresso">PL-...</span>) para validar ingreso, pausar salida temporal o cancelar.
-        </p>
+        <div class="no-print mt-2 flex flex-wrap items-center justify-between gap-2">
+          <p class="text-xs text-mist">
+            Escanea o ingresa un código de pase (<span class="font-mono text-espresso">PL-...</span>) para validar ingreso, pausar salida temporal o cancelar.
+          </p>
+          <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-espresso">
+            <input v-model="modoEscaneoAutomatico" type="checkbox" />
+            <span>Acción automática al escanear (ingresar / pausar)</span>
+          </label>
+        </div>
 
         <div role="search" aria-label="Consultar código de pase" class="no-print mt-4">
           <form class="flex flex-wrap gap-2" @submit.prevent="consultarPase()">
@@ -585,6 +703,7 @@ onBeforeUnmount(() => {
               id="pase-codigo-consulta"
               v-model="codigoConsulta"
               type="text"
+              data-scanner-input="true"
               placeholder="Ej. PL-A1B2C3D4"
               class="input-editorial flex-1 font-mono uppercase"
             />
@@ -725,6 +844,20 @@ onBeforeUnmount(() => {
               </dd>
             </div>
           </dl>
+
+          <div class="flex flex-col items-center justify-center rounded-[2px] border border-borde bg-white px-4 py-3">
+            <CodigoBarrasSvg
+              :valor="paseActual.codigo"
+              formato="CODE128"
+              :alto="48"
+              :ancho-barra="1.6"
+              :tamano-fuente="13"
+              :etiqueta-aria="`Código de barras del pase ${paseActual.codigo}`"
+            />
+            <p class="mt-1 font-mono text-[0.625rem] uppercase tracking-wider text-mist">
+              Presenta este código al ingresar o pausar en sala
+            </p>
+          </div>
 
           <div class="no-print flex flex-wrap gap-2 pt-1">
             <button

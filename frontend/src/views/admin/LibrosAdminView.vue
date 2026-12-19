@@ -1,20 +1,30 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import {
   AlertCircle,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   ImagePlus,
+  Minus,
+  PackagePlus,
   Pencil,
   Plus,
+  Printer,
+  ScanBarcode,
   Search,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-vue-next'
+import CodigoBarrasSvg from '../../components/CodigoBarrasSvg.vue'
+import IndicadorLector from '../../components/IndicadorLector.vue'
 import PortadaLibro from '../../components/PortadaLibro.vue'
+import { useBarcodeScanner } from '../../composables/useBarcodeScanner'
 import api, { extraerMensajeError } from '../../services/api'
+import { coincideIsbn, emitirTonoLector, normalizarIsbnCompacto } from '../../utils/codigosBarra'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
 import { formatearBs } from '../../utils/format'
 import {
@@ -69,6 +79,37 @@ const previewArchivoUrl = ref('')
 const eliminarPortada = ref(false)
 const buscandoPortada = ref(false)
 const mensajeBusquedaPortada = ref('')
+const buscandoFicha = ref(false)
+const mensajeBusquedaFicha = ref('')
+
+// Escaneo en vista principal
+const libroEscaneadoBanner = ref(null)
+
+// Modal Recepción de Mercadería por Escaneo
+const dialogRecepcionRef = ref(null)
+const recepcionAbierta = ref(false)
+const destinoRecepcion = ref('venta') // 'venta' | 'sala'
+const itemsRecepcion = ref([])
+const catalogoRecepcion = ref([])
+const isbnManualRecepcion = ref('')
+const avisoRecepcion = ref(null)
+const guardandoRecepcion = ref(false)
+const resumenRecepcion = ref(null)
+
+const totalUnidadesRecepcion = computed(() =>
+  itemsRecepcion.value.reduce((acc, item) => acc + item.cantidad, 0),
+)
+
+// Modal Etiquetas de Código de Barras
+const dialogEtiquetaRef = ref(null)
+const libroEtiqueta = ref(null)
+const copiasEtiqueta = ref(4)
+const incluirPrecioEtiqueta = ref(true)
+
+const indicesEtiquetas = computed(() => {
+  const n = Math.min(24, Math.max(1, Number(copiasEtiqueta.value) || 1))
+  return Array.from({ length: n }, (_, i) => i + 1)
+})
 
 const categoriasBase = [
   'Programación',
@@ -234,6 +275,7 @@ function limpiarEstadoPortada() {
   archivoPortada.value = null
   eliminarPortada.value = false
   mensajeBusquedaPortada.value = ''
+  mensajeBusquedaFicha.value = ''
   if (inputPortadaRef.value) {
     inputPortadaRef.value.value = ''
   }
@@ -254,6 +296,15 @@ function abrirModalCrear() {
   form.stock_venta = 0
   form.stock_sala = 0
   abrirDialogo(dialogFormRef.value)
+}
+
+function abrirModalCrearConIsbn(isbn) {
+  libroEscaneadoBanner.value = null
+  abrirModalCrear()
+  form.isbn = normalizarIsbnCompacto(isbn) || String(isbn ?? '').trim()
+  if (esIsbnValido(form.isbn)) {
+    autocompletarFichaPorIsbn()
+  }
 }
 
 function abrirModalEditar(libro) {
@@ -337,6 +388,264 @@ async function buscarPortadaPorIsbn() {
   }
 }
 
+async function autocompletarFichaPorIsbn() {
+  const isbnLimpio = normalizarIsbnCompacto(form.isbn) || form.isbn.trim()
+  if (!isbnLimpio) {
+    mensajeBusquedaFicha.value = 'Ingresa o escanea primero el ISBN del libro.'
+    return
+  }
+  if (!esIsbnValido(isbnLimpio)) {
+    mensajeBusquedaFicha.value = MENSAJE_ISBN
+    return
+  }
+
+  buscandoFicha.value = true
+  mensajeBusquedaFicha.value = ''
+  errorModal.value = ''
+
+  try {
+    const { data } = await api.get('/libros/buscar-ficha', { params: { isbn: isbnLimpio } })
+    if (!data?.encontrada) {
+      mensajeBusquedaFicha.value = 'No se encontraron datos externos para este ISBN. Completa la ficha manualmente.'
+      return
+    }
+
+    const campos = []
+    if (data.titulo && !form.titulo.trim()) {
+      form.titulo = String(data.titulo).slice(0, LIMITE_TITULO_LIBRO)
+      campos.push('título')
+    }
+    if (data.autor && !form.autor.trim()) {
+      form.autor = String(data.autor).slice(0, 150)
+      campos.push('autor')
+    }
+    if (data.descripcion && !form.descripcion.trim()) {
+      form.descripcion = String(data.descripcion).slice(0, LIMITE_SINOPSIS_LIBRO)
+      campos.push('sinopsis')
+    }
+    if (data.portada_url && !form.portada_url.trim() && !archivoPortada.value) {
+      eliminarPortada.value = false
+      form.portada_url = data.portada_url
+      campos.push('portada')
+    }
+
+    if (campos.length > 0) {
+      mensajeBusquedaFicha.value = `Autocompletado (${data.fuente || 'catálogo externo'}): ${campos.join(', ')}. Revisa antes de guardar.`
+    } else {
+      mensajeBusquedaFicha.value = `Se encontró ficha en ${data.fuente || 'catálogo externo'}, pero los campos ya tenían información.`
+    }
+  } catch (err) {
+    mensajeBusquedaFicha.value = extraerMensajeError(err, 'No se pudo consultar la ficha en línea.')
+  } finally {
+    buscandoFicha.value = false
+  }
+}
+
+function manejarEnterIsbnModal() {
+  if (!modoEdicion.value && esIsbnValido(form.isbn)) {
+    autocompletarFichaPorIsbn()
+  }
+}
+
+async function procesarEscaneoPrincipal(scan) {
+  if (scan.tipo !== 'isbn') {
+    emitirTonoLector('error')
+    notificarEscaneoPrincipal(`Código no válido en inventario: ${scan.raw || scan.valor}`, 'error')
+    return
+  }
+
+  try {
+    const { data } = await api.get('/libros', {
+      params: { q: scan.isbn, per_page: 10 },
+    })
+    const lista = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : [])
+    const exacto = lista.find((l) => coincideIsbn(l.isbn, scan.isbn)) ?? null
+
+    if (exacto) {
+      libroEscaneadoBanner.value = { encontrado: true, isbn: scan.isbn, libro: exacto }
+      busqueda.value = exacto.isbn
+      emitirTonoLector('ok')
+      notificarEscaneoPrincipal(`Encontrado: ${exacto.titulo}`, 'ok')
+    } else {
+      libroEscaneadoBanner.value = { encontrado: false, isbn: scan.isbn, libro: null }
+      emitirTonoLector('aviso')
+      notificarEscaneoPrincipal(`ISBN ${scan.isbn} no registrado`, 'aviso')
+    }
+  } catch (err) {
+    errorGeneral.value = extraerMensajeError(err, 'No se pudo buscar el ISBN escaneado.')
+    emitirTonoLector('error')
+  }
+}
+
+const {
+  sonidoActivo,
+  alternarSonido,
+  ultimoEscaneo: ultimoEscaneoPrincipal,
+  anuncioAccesible: anuncioPrincipal,
+  notificarEscaneo: notificarEscaneoPrincipal,
+} = useBarcodeScanner({
+  onScan: procesarEscaneoPrincipal,
+  ignorarConDialogoAbierto: true,
+})
+
+// Modal Recepción por escaneo
+async function abrirModalRecepcion() {
+  recepcionAbierta.value = true
+  avisoRecepcion.value = null
+  resumenRecepcion.value = null
+  isbnManualRecepcion.value = ''
+  itemsRecepcion.value = []
+  abrirDialogo(dialogRecepcionRef.value)
+
+  try {
+    const { data } = await api.get('/catalogo')
+    catalogoRecepcion.value = Array.isArray(data) ? data : []
+  } catch {
+    catalogoRecepcion.value = [...libros.value]
+  }
+}
+
+function limpiarModalRecepcion() {
+  recepcionAbierta.value = false
+  avisoRecepcion.value = null
+  isbnManualRecepcion.value = ''
+}
+
+function cerrarModalRecepcion() {
+  cerrarDialogo(dialogRecepcionRef.value, limpiarModalRecepcion)
+}
+
+async function agregarIsbnARecepcion(isbnRaw) {
+  const isbn = normalizarIsbnCompacto(isbnRaw)
+  if (!isbn) return
+
+  let libro = catalogoRecepcion.value.find((l) => coincideIsbn(l.isbn, isbn)) ?? null
+  if (!libro) {
+    try {
+      const { data } = await api.get('/libros', { params: { q: isbn, per_page: 5 } })
+      const lista = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : [])
+      libro = lista.find((l) => coincideIsbn(l.isbn, isbn)) ?? null
+      if (libro) {
+        catalogoRecepcion.value.push(libro)
+      }
+    } catch {
+      libro = null
+    }
+  }
+
+  if (!libro) {
+    emitirTonoLector('error')
+    avisoRecepcion.value = { tipo: 'error', mensaje: `ISBN ${isbn} no está registrado en el inventario.` }
+    notificarEscaneoRecepcion(`No registrado: ${isbn}`, 'error')
+    return
+  }
+
+  const idx = itemsRecepcion.value.findIndex((i) => i.libro.id === libro.id)
+  if (idx >= 0) {
+    itemsRecepcion.value[idx].cantidad += 1
+    const [item] = itemsRecepcion.value.splice(idx, 1)
+    itemsRecepcion.value.unshift(item)
+  } else {
+    itemsRecepcion.value.unshift({ libro, cantidad: 1 })
+  }
+
+  emitirTonoLector('ok')
+  avisoRecepcion.value = { tipo: 'ok', mensaje: `+1 "${libro.titulo}" agregado a la recepción.` }
+  notificarEscaneoRecepcion(`+1 ${libro.titulo}`, 'ok')
+}
+
+function agregarManualRecepcion() {
+  const q = isbnManualRecepcion.value.trim()
+  if (!q) return
+  isbnManualRecepcion.value = ''
+  agregarIsbnARecepcion(q)
+}
+
+function cambiarCantidadRecepcion(libroId, delta) {
+  const idx = itemsRecepcion.value.findIndex((i) => i.libro.id === libroId)
+  if (idx === -1) return
+  const nueva = itemsRecepcion.value[idx].cantidad + delta
+  if (nueva <= 0) {
+    itemsRecepcion.value.splice(idx, 1)
+  } else {
+    itemsRecepcion.value[idx].cantidad = nueva
+  }
+}
+
+function quitarItemRecepcion(libroId) {
+  itemsRecepcion.value = itemsRecepcion.value.filter((i) => i.libro.id !== libroId)
+}
+
+async function confirmarRecepcion() {
+  if (itemsRecepcion.value.length === 0 || guardandoRecepcion.value) return
+  guardandoRecepcion.value = true
+  avisoRecepcion.value = null
+  resumenRecepcion.value = null
+
+  const exitos = []
+  const fallos = []
+  const pendientes = []
+
+  for (const item of itemsRecepcion.value) {
+    const payload =
+      destinoRecepcion.value === 'venta'
+        ? { cantidad_venta: item.cantidad }
+        : { cantidad_sala: item.cantidad }
+    try {
+      await api.post(`/libros/${item.libro.id}/existencias`, payload)
+      exitos.push(`${item.libro.titulo} (+${item.cantidad})`)
+    } catch (err) {
+      fallos.push(`${item.libro.titulo}: ${extraerMensajeError(err, 'Error al actualizar stock')}`)
+      pendientes.push(item)
+    }
+  }
+
+  itemsRecepcion.value = pendientes
+  guardandoRecepcion.value = false
+  resumenRecepcion.value = { exitos, fallos }
+
+  if (exitos.length > 0) {
+    mensajeExito.value = `Recepción registrada en stock de ${destinoRecepcion.value}: ${exitos.length} ${exitos.length === 1 ? 'título' : 'títulos'} actualizado(s).`
+    await cargarLibros(paginacion.current_page)
+  }
+}
+
+const {
+  ultimoEscaneo: ultimoEscaneoRecepcion,
+  anuncioAccesible: anuncioRecepcion,
+  notificarEscaneo: notificarEscaneoRecepcion,
+} = useBarcodeScanner({
+  habilitado: () => recepcionAbierta.value,
+  ignorarConDialogoAbierto: false,
+  onScan(scan) {
+    if (scan.tipo === 'isbn') {
+      agregarIsbnARecepcion(scan.isbn)
+    } else {
+      emitirTonoLector('error')
+      avisoRecepcion.value = { tipo: 'error', mensaje: `Código no válido para recepción: ${scan.raw || scan.valor}` }
+    }
+  },
+})
+
+// Modal Etiquetas
+function abrirModalEtiqueta(libro) {
+  libroEtiqueta.value = libro
+  copiasEtiqueta.value = 4
+  incluirPrecioEtiqueta.value = true
+  abrirDialogo(dialogEtiquetaRef.value)
+}
+
+function limpiarModalEtiqueta() {
+  libroEtiqueta.value = null
+}
+
+function cerrarModalEtiqueta() {
+  cerrarDialogo(dialogEtiquetaRef.value, limpiarModalEtiqueta)
+}
+
+function imprimirEtiquetas() {
+  window.print()
+}
 
 async function guardarLibro() {
   errorModal.value = ''
@@ -504,6 +813,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="space-y-6">
+    <div class="space-y-6" :class="{ 'no-print': Boolean(libroEtiqueta) }">
     <header class="flex flex-wrap items-end justify-between gap-3 border-b border-borde pb-4">
       <div>
         <p class="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-mist">
@@ -517,11 +827,96 @@ onBeforeUnmount(() => {
         </p>
       </div>
 
-      <button type="button" class="btn-primario" @click="abrirModalCrear">
-        <Plus class="h-4 w-4 text-parchment" :stroke-width="1.75" aria-hidden="true" />
-        <span>Nuevo libro</span>
-      </button>
+      <div class="flex flex-wrap items-center gap-2">
+        <IndicadorLector
+          :sonido-activo="sonidoActivo"
+          :ultimo-escaneo="ultimoEscaneoPrincipal"
+          :anuncio-accesible="anuncioPrincipal"
+          etiqueta="Lector listo"
+          @alternar-sonido="alternarSonido"
+        />
+
+        <RouterLink to="/admin/auditoria" class="btn-secundario text-xs">
+          <ClipboardCheck class="h-4 w-4 text-mist" :stroke-width="1.75" aria-hidden="true" />
+          <span>Auditoría física</span>
+        </RouterLink>
+
+        <button type="button" class="btn-secundario text-xs" @click="abrirModalRecepcion">
+          <PackagePlus class="h-4 w-4 text-exito" :stroke-width="1.75" aria-hidden="true" />
+          <span>Recepción por escaneo</span>
+        </button>
+
+        <button type="button" class="btn-primario text-xs" @click="abrirModalCrear">
+          <Plus class="h-4 w-4 text-parchment" :stroke-width="1.75" aria-hidden="true" />
+          <span>Nuevo libro</span>
+        </button>
+      </div>
     </header>
+
+    <div
+      v-if="libroEscaneadoBanner"
+      role="status"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-[2px] border px-4 py-3 text-xs"
+      :class="
+        libroEscaneadoBanner.encontrado
+          ? 'border-exito-borde bg-exito-fondo text-espresso'
+          : 'border-advertencia-borde bg-advertencia-fondo text-espresso'
+      "
+    >
+      <div v-if="libroEscaneadoBanner.encontrado" class="min-w-0">
+        <p class="font-mono text-[0.6875rem] font-semibold uppercase tracking-wider text-exito">
+          Libro encontrado por escaneo
+        </p>
+        <p class="mt-0.5 text-sm font-semibold text-espresso">
+          {{ libroEscaneadoBanner.libro.titulo }}
+        </p>
+        <p class="font-mono text-[0.6875rem] text-mist">
+          {{ libroEscaneadoBanner.libro.isbn }} · Venta: {{ libroEscaneadoBanner.libro.stock_venta }} · Sala: {{ libroEscaneadoBanner.libro.stock_sala }}
+        </p>
+      </div>
+      <div v-else class="min-w-0">
+        <p class="font-mono text-[0.6875rem] font-semibold uppercase tracking-wider text-advertencia">
+          ISBN no registrado
+        </p>
+        <p class="mt-0.5 text-sm text-espresso">
+          El código <span class="font-mono font-semibold">{{ libroEscaneadoBanner.isbn }}</span> no existe en tu catálogo.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <template v-if="libroEscaneadoBanner.encontrado">
+          <button type="button" class="btn-secundario px-2.5 py-1 text-xs" @click="abrirModalStock(libroEscaneadoBanner.libro)">
+            <Plus class="h-3.5 w-3.5 text-exito" :stroke-width="2" aria-hidden="true" />
+            <span>Existencias</span>
+          </button>
+          <button type="button" class="btn-secundario px-2.5 py-1 text-xs" @click="abrirModalEditar(libroEscaneadoBanner.libro)">
+            <Pencil class="h-3.5 w-3.5 text-mist" :stroke-width="1.75" aria-hidden="true" />
+            <span>Editar</span>
+          </button>
+          <button type="button" class="btn-secundario px-2.5 py-1 text-xs" @click="abrirModalEtiqueta(libroEscaneadoBanner.libro)">
+            <ScanBarcode class="h-3.5 w-3.5 text-mist" :stroke-width="1.75" aria-hidden="true" />
+            <span>Etiqueta</span>
+          </button>
+        </template>
+        <button
+          v-else
+          type="button"
+          class="btn-primario px-3 py-1.5 text-xs"
+          @click="abrirModalCrearConIsbn(libroEscaneadoBanner.isbn)"
+        >
+          <Plus class="h-3.5 w-3.5 text-parchment" :stroke-width="2" aria-hidden="true" />
+          <span>Crear libro con este ISBN</span>
+        </button>
+        <button
+          type="button"
+          class="inline-flex h-7 w-7 items-center justify-center rounded-[4px] border border-borde-fuerte bg-superficie text-mist hover:text-espresso"
+          aria-label="Cerrar aviso"
+          @click="libroEscaneadoBanner = null"
+        >
+          <X class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
 
     <div v-if="errorGeneral" role="alert" class="alerta-error">
       <AlertCircle class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
@@ -547,7 +942,8 @@ onBeforeUnmount(() => {
               id="admin-libros-q"
               v-model="busqueda"
               type="search"
-              placeholder="Título, autor o ISBN..."
+              data-scanner-input="true"
+              placeholder="Título, autor o escanea ISBN..."
               class="input-editorial pl-9"
             />
           </div>
@@ -635,6 +1031,15 @@ onBeforeUnmount(() => {
               </td>
               <td class="whitespace-nowrap text-right">
                 <div class="inline-flex gap-1.5">
+                  <button
+                    type="button"
+                    class="btn-secundario gap-1 px-2 py-1 text-xs"
+                    :aria-label="`Imprimir etiqueta de ${libro.titulo}`"
+                    @click="abrirModalEtiqueta(libro)"
+                  >
+                    <ScanBarcode class="h-3.5 w-3.5 text-mist" :stroke-width="1.75" aria-hidden="true" />
+                    <span>Etiqueta</span>
+                  </button>
                   <button
                     type="button"
                     class="btn-secundario gap-1 px-2 py-1 text-xs"
@@ -775,19 +1180,35 @@ onBeforeUnmount(() => {
         <div class="grid gap-3 sm:grid-cols-2">
           <div>
             <label for="libro-isbn" class="label-editorial">ISBN</label>
-            <input
-              id="libro-isbn"
-              v-model="form.isbn"
-              type="text"
-              minlength="10"
-              maxlength="30"
-              placeholder="Ej. 978-99954-18-21-2"
-              :title="MENSAJE_ISBN"
-              required
-              autofocus
-              class="input-editorial font-mono"
-              @input="aplicarSanitizacionInput($event, sanitizarIsbn, (v) => (form.isbn = v))"
-            />
+            <div class="flex gap-2">
+              <input
+                id="libro-isbn"
+                v-model="form.isbn"
+                type="text"
+                minlength="10"
+                maxlength="30"
+                placeholder="Ej. 978-99954-18-21-2"
+                :title="MENSAJE_ISBN"
+                required
+                autofocus
+                class="input-editorial flex-1 font-mono"
+                @input="aplicarSanitizacionInput($event, sanitizarIsbn, (v) => (form.isbn = v))"
+                @keydown.enter.prevent="manejarEnterIsbnModal"
+              />
+              <button
+                type="button"
+                class="btn-secundario shrink-0 px-2.5 text-xs"
+                :disabled="buscandoFicha"
+                title="Consultar título, autor, sinopsis y portada por ISBN"
+                @click="autocompletarFichaPorIsbn"
+              >
+                <Sparkles class="h-3.5 w-3.5 text-leather" :stroke-width="1.75" aria-hidden="true" />
+                <span class="hidden sm:inline">{{ buscandoFicha ? 'Buscando...' : 'Autocompletar' }}</span>
+              </button>
+            </div>
+            <p v-if="mensajeBusquedaFicha" class="mt-1 text-[0.6875rem] text-mist">
+              {{ mensajeBusquedaFicha }}
+            </p>
           </div>
           <div>
             <label for="libro-categoria" class="label-editorial">Categoría</label>
@@ -1105,6 +1526,264 @@ onBeforeUnmount(() => {
           Eliminar
         </button>
       </div>
+    </dialog>
+    </div>
+
+    <!-- Modal Recepción de Mercadería por Escaneo -->
+    <dialog
+      ref="dialogRecepcionRef"
+      closedby="any"
+      aria-labelledby="dialog-recepcion-titulo"
+      class="dialog-editorial"
+      style="--dialog-max-w: 44rem"
+      @cancel="manejarCancelDialogo($event, dialogRecepcionRef, limpiarModalRecepcion)"
+      @click="manejarClickBackdrop($event, dialogRecepcionRef, limpiarModalRecepcion)"
+    >
+      <div class="flex items-start justify-between gap-3 border-b border-borde pb-3">
+        <div>
+          <h2 id="dialog-recepcion-titulo" class="font-serif text-2xl font-semibold text-espresso">
+            Recepción de mercadería por escaneo
+          </h2>
+          <p class="mt-0.5 text-xs text-mist">
+            Escanea los ejemplares uno a uno para acumular unidades y sumarlas al stock seleccionado.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-borde-fuerte text-espresso hover:bg-papel-alt"
+          aria-label="Cerrar recepción"
+          @click="cerrarModalRecepcion"
+        >
+          <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div class="mt-4 flex flex-wrap items-end justify-between gap-3">
+        <fieldset>
+          <legend class="label-editorial">Destino del ingreso</legend>
+          <div class="inline-flex rounded-[4px] border border-borde-fuerte bg-papel p-0.5">
+            <button
+              type="button"
+              class="rounded-[2px] px-3 py-1 text-xs font-semibold transition-colors"
+              :class="destinoRecepcion === 'venta' ? 'bg-midnight text-superficie' : 'text-espresso hover:bg-papel-alt'"
+              @click="destinoRecepcion = 'venta'"
+            >
+              Stock de venta
+            </button>
+            <button
+              type="button"
+              class="rounded-[2px] px-3 py-1 text-xs font-semibold transition-colors"
+              :class="destinoRecepcion === 'sala' ? 'bg-midnight text-superficie' : 'text-espresso hover:bg-papel-alt'"
+              @click="destinoRecepcion = 'sala'"
+            >
+              Stock de sala
+            </button>
+          </div>
+        </fieldset>
+
+        <IndicadorLector
+          :sonido-activo="sonidoActivo"
+          :ultimo-escaneo="ultimoEscaneoRecepcion"
+          :anuncio-accesible="anuncioRecepcion"
+          etiqueta="Listo para escanear"
+          @alternar-sonido="alternarSonido"
+        />
+      </div>
+
+      <form class="mt-3 flex gap-2" @submit.prevent="agregarManualRecepcion">
+        <label for="recepcion-isbn-manual" class="sr-only">Ingresar o escanear ISBN</label>
+        <input
+          id="recepcion-isbn-manual"
+          v-model="isbnManualRecepcion"
+          type="text"
+          data-scanner-input="true"
+          data-scanner-clear="true"
+          autofocus
+          placeholder="Escanea con el lector o escribe un ISBN y presiona Enter..."
+          class="input-editorial flex-1 font-mono text-xs"
+        />
+        <button type="submit" class="btn-secundario px-3 text-xs">
+          Agregar
+        </button>
+      </form>
+
+      <div
+        v-if="avisoRecepcion"
+        :role="avisoRecepcion.tipo === 'error' ? 'alert' : 'status'"
+        class="mt-3"
+        :class="avisoRecepcion.tipo === 'error' ? 'alerta-error py-2 text-xs' : 'alerta-exito py-2 text-xs'"
+      >
+        {{ avisoRecepcion.mensaje }}
+      </div>
+
+      <div v-if="resumenRecepcion" class="mt-3 space-y-2 rounded-[2px] border border-borde bg-papel p-3 text-xs">
+        <p v-if="resumenRecepcion.exitos.length > 0" class="font-semibold text-exito">
+          Actualizados: {{ resumenRecepcion.exitos.join(', ') }}
+        </p>
+        <p v-if="resumenRecepcion.fallos.length > 0" class="font-semibold text-alerta">
+          Errores: {{ resumenRecepcion.fallos.join(' · ') }}
+        </p>
+      </div>
+
+      <div class="scroller-papel mt-4 max-h-64 overflow-y-auto rounded-[2px] border border-borde bg-superficie">
+        <div v-if="itemsRecepcion.length === 0" class="py-8 text-center text-xs text-mist">
+          Aún no has escaneado ejemplares en esta sesión.
+        </div>
+        <div v-else class="divide-y divide-borde">
+          <div
+            v-for="item in itemsRecepcion"
+            :key="item.libro.id"
+            class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+          >
+            <div class="min-w-0 flex-1">
+              <p class="truncate font-semibold text-espresso">{{ item.libro.titulo }}</p>
+              <p class="font-mono text-[0.6875rem] text-mist">
+                {{ item.libro.isbn }} ·
+                Actual ({{ destinoRecepcion }}):
+                {{ destinoRecepcion === 'venta' ? item.libro.stock_venta : item.libro.stock_sala }}
+                →
+                <strong class="text-exito">
+                  {{ Number(destinoRecepcion === 'venta' ? item.libro.stock_venta : item.libro.stock_sala) + item.cantidad }}
+                </strong>
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="inline-flex items-center rounded-[4px] border border-borde-fuerte bg-papel">
+                <button
+                  type="button"
+                  aria-label="Disminuir cantidad"
+                  class="inline-flex h-6 w-6 items-center justify-center hover:bg-papel-alt"
+                  @click="cambiarCantidadRecepcion(item.libro.id, -1)"
+                >
+                  <Minus class="h-3 w-3" :stroke-width="2" aria-hidden="true" />
+                </button>
+                <span class="w-8 text-center font-mono font-semibold text-espresso">{{ item.cantidad }}</span>
+                <button
+                  type="button"
+                  aria-label="Aumentar cantidad"
+                  class="inline-flex h-6 w-6 items-center justify-center hover:bg-papel-alt"
+                  @click="cambiarCantidadRecepcion(item.libro.id, 1)"
+                >
+                  <Plus class="h-3 w-3" :stroke-width="2" aria-hidden="true" />
+                </button>
+              </div>
+              <button
+                type="button"
+                aria-label="Quitar de recepción"
+                class="inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-mist hover:bg-alerta-fondo hover:text-alerta"
+                @click="quitarItemRecepcion(item.libro.id)"
+              >
+                <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-borde pt-4">
+        <p class="font-mono text-xs text-mist">
+          {{ itemsRecepcion.length }} títulos · {{ totalUnidadesRecepcion }} unidades a sumar en {{ destinoRecepcion }}
+        </p>
+        <div class="flex gap-2">
+          <button type="button" class="btn-secundario text-xs" @click="cerrarModalRecepcion">
+            Cerrar
+          </button>
+          <button
+            type="button"
+            :disabled="itemsRecepcion.length === 0 || guardandoRecepcion"
+            class="btn-primario text-xs"
+            @click="confirmarRecepcion"
+          >
+            {{ guardandoRecepcion ? 'Confirmando...' : 'Confirmar recepción' }}
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Modal Imprimir Etiquetas de Código de Barras -->
+    <dialog
+      ref="dialogEtiquetaRef"
+      closedby="any"
+      aria-labelledby="dialog-etiqueta-titulo"
+      class="dialog-editorial print-area"
+      style="--dialog-max-w: 44rem"
+      @cancel="manejarCancelDialogo($event, dialogEtiquetaRef, limpiarModalEtiqueta)"
+      @click="manejarClickBackdrop($event, dialogEtiquetaRef, limpiarModalEtiqueta)"
+    >
+      <template v-if="libroEtiqueta">
+        <div class="no-print flex items-start justify-between gap-3 border-b border-borde pb-3">
+          <div>
+            <h2 id="dialog-etiqueta-titulo" class="font-serif text-2xl font-semibold text-espresso">
+              Etiquetas de código de barras
+            </h2>
+            <p class="mt-0.5 text-xs text-mist">
+              {{ libroEtiqueta.titulo }} · <span class="font-mono">{{ libroEtiqueta.isbn }}</span>
+            </p>
+          </div>
+          <button
+            type="button"
+            class="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-borde-fuerte text-espresso hover:bg-papel-alt"
+            aria-label="Cerrar etiquetas"
+            @click="cerrarModalEtiqueta"
+          >
+            <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div class="no-print mt-4 flex flex-wrap items-center gap-4 rounded-[2px] border border-borde bg-papel px-3.5 py-2.5 text-xs">
+          <label class="inline-flex items-center gap-2 font-medium text-espresso">
+            <span>Copias:</span>
+            <input
+              v-model.number="copiasEtiqueta"
+              type="number"
+              min="1"
+              max="24"
+              class="input-editorial w-16 py-1 font-mono"
+            />
+          </label>
+          <label class="inline-flex cursor-pointer items-center gap-2 font-medium text-espresso">
+            <input v-model="incluirPrecioEtiqueta" type="checkbox" />
+            <span>Incluir precio en Bs</span>
+          </label>
+        </div>
+
+        <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 print:grid-cols-3">
+          <div
+            v-for="idx in indicesEtiquetas"
+            :key="`etiqueta-${idx}`"
+            class="etiqueta-imprimible flex flex-col items-center justify-between rounded-[2px] border border-dashed border-borde-fuerte bg-white p-2.5 text-center"
+          >
+            <p class="font-mono text-[0.5625rem] uppercase tracking-[0.12em] text-mist">
+              Biblioteca Patolandia
+            </p>
+            <p class="mt-0.5 line-clamp-2 text-[0.6875rem] font-semibold leading-tight text-espresso">
+              {{ libroEtiqueta.titulo }}
+            </p>
+            <p v-if="incluirPrecioEtiqueta" class="mt-0.5 font-mono text-xs font-semibold text-midnight">
+              {{ formatearBs(libroEtiqueta.precio_venta) }}
+            </p>
+            <div class="mt-1 flex w-full justify-center overflow-hidden">
+              <CodigoBarrasSvg
+                :valor="libroEtiqueta.isbn"
+                formato="auto"
+                :alto="36"
+                :ancho-barra="1.3"
+                :tamano-fuente="10"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="no-print mt-5 flex justify-end gap-2 border-t border-borde pt-4">
+          <button type="button" class="btn-secundario text-xs" @click="cerrarModalEtiqueta">
+            Cerrar
+          </button>
+          <button type="button" class="btn-primario text-xs" @click="imprimirEtiquetas">
+            <Printer class="h-3.5 w-3.5 text-parchment" :stroke-width="1.75" aria-hidden="true" />
+            <span>Imprimir etiquetas</span>
+          </button>
+        </div>
+      </template>
     </dialog>
   </div>
 </template>

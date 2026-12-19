@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Libro;
 
 use App\Models\Libro;
+use App\Rules\IsbnUnicoNormalizado;
 use App\Rules\IsbnValido;
 use App\Rules\NombrePersonaValido;
 use App\Rules\UrlPortadaValida;
@@ -39,6 +40,7 @@ class UpdateLibroRequest extends FormRequest
                 'string',
                 'max:30',
                 new IsbnValido(),
+                new IsbnUnicoNormalizado($libroId !== null ? (int) $libroId : null),
                 Rule::unique('libros', 'isbn')->ignore($libroId),
             ],
             'titulo' => ['sometimes', 'string', 'min:1', 'max:200', 'regex:/[\p{L}\p{N}]/u'],

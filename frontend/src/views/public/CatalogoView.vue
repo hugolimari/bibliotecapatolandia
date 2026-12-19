@@ -15,9 +15,11 @@ import {
   X,
 } from 'lucide-vue-next'
 import PortadaLibro from '../../components/PortadaLibro.vue'
+import { useBarcodeScanner } from '../../composables/useBarcodeScanner'
 import api from '../../services/api'
 import { useAuthStore } from '../../stores/authStore'
 import { useCatalogoStore } from '../../stores/catalogoStore'
+import { coincideIsbn, emitirTonoLector } from '../../utils/codigosBarra'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
 import { TARIFAS_SALA, estiloPortadaCategoria, formatearBs } from '../../utils/format'
 
@@ -251,6 +253,33 @@ function limpiarDetalleLibro() {
 function cerrarDetalleLibro() {
   cerrarDialogo(drawerDetalleRef.value, limpiarDetalleLibro)
 }
+
+async function manejarEscaneoCatalogo(scan) {
+  if (scan.tipo !== 'isbn') return
+  try {
+    const { data } = await api.get('/catalogo', {
+      params: { q: scan.isbn, limit: 5 },
+    })
+    const lista = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : [])
+    const exacto = lista.find((l) => coincideIsbn(l.isbn, scan.isbn)) ?? (lista.length === 1 ? lista[0] : null)
+    if (exacto) {
+      emitirTonoLector('ok')
+      abrirDetalleLibro(exacto)
+      return
+    }
+  } catch {
+    // Si falla la consulta directa, filtramos en el catálogo principal
+  }
+  emitirTonoLector('error')
+  catalogoStore.filtros.q = scan.isbn
+  catalogoStore.cargarLibros(null, 1)
+  irASeccion('#catalogo')
+}
+
+useBarcodeScanner({
+  onScan: manejarEscaneoCatalogo,
+  ignorarConDialogoAbierto: true,
+})
 
 function irASeccion(selector) {
   const el = document.querySelector(selector)

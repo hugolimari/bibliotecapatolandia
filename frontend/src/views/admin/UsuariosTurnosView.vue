@@ -7,10 +7,13 @@ import {
   CheckCircle2,
   Pencil,
   Plus,
+  Printer,
+  ScanBarcode,
   Trash2,
   Users,
   X,
 } from 'lucide-vue-next'
+import CodigoBarrasSvg from '../../components/CodigoBarrasSvg.vue'
 import api, { extraerMensajeError } from '../../services/api'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
 import { etiquetaRol, fechaHoyLocal, formatearFecha, normalizarHoraHM } from '../../utils/format'
@@ -77,6 +80,26 @@ const errorModalUsuario = ref('')
 
 const dialogConfirmarEliminarRef = ref(null)
 const objetivoEliminar = ref(null)
+
+const dialogCarnetRef = ref(null)
+const usuarioCarnet = ref(null)
+
+function abrirCarnetUsuario(usuario) {
+  usuarioCarnet.value = usuario
+  abrirDialogo(dialogCarnetRef.value)
+}
+
+function limpiarUsuarioCarnet() {
+  usuarioCarnet.value = null
+}
+
+function cerrarCarnetUsuario() {
+  cerrarDialogo(dialogCarnetRef.value, limpiarUsuarioCarnet)
+}
+
+function imprimirCarnet() {
+  window.print()
+}
 
 const formUsuario = reactive({
   nombre: '',
@@ -348,6 +371,7 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-6">
+    <div class="space-y-6" :class="{ 'no-print': Boolean(usuarioCarnet) }">
     <header class="flex flex-wrap items-end justify-between gap-3 border-b border-borde pb-4">
       <div>
         <p class="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-mist">
@@ -490,6 +514,14 @@ onMounted(async () => {
                 </td>
                 <td class="whitespace-nowrap text-right">
                   <div class="inline-flex gap-1.5">
+                    <button
+                      type="button"
+                      class="btn-secundario px-2.5 py-1 text-xs"
+                      @click="abrirCarnetUsuario(u)"
+                    >
+                      <ScanBarcode class="h-3.5 w-3.5 text-mist" :stroke-width="1.75" aria-hidden="true" />
+                      <span>Carnet</span>
+                    </button>
                     <button
                       type="button"
                       class="btn-secundario px-2.5 py-1 text-xs"
@@ -831,6 +863,84 @@ onMounted(async () => {
           Eliminar
         </button>
       </div>
+    </dialog>
+    </div>
+
+    <!-- Modal Carnet de Usuario con Código de Barras -->
+    <dialog
+      ref="dialogCarnetRef"
+      closedby="any"
+      aria-labelledby="dialog-carnet-titulo"
+      class="dialog-editorial print-area"
+      style="--dialog-max-w: 26rem"
+      @cancel="manejarCancelDialogo($event, dialogCarnetRef, limpiarUsuarioCarnet)"
+      @click="manejarClickBackdrop($event, dialogCarnetRef, limpiarUsuarioCarnet)"
+    >
+      <template v-if="usuarioCarnet">
+        <div class="flex items-start justify-between gap-3 border-b border-borde pb-3">
+          <div>
+            <p class="font-mono text-[0.625rem] uppercase tracking-[0.14em] text-leather">
+              Biblioteca Patolandia
+            </p>
+            <h2 id="dialog-carnet-titulo" class="mt-0.5 font-serif text-2xl font-semibold text-espresso">
+              Carnet de identificación
+            </h2>
+          </div>
+          <button
+            type="button"
+            class="no-print inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-borde-fuerte text-espresso hover:bg-papel-alt"
+            aria-label="Cerrar carnet"
+            @click="cerrarCarnetUsuario"
+          >
+            <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div class="mt-4 rounded-[2px] border border-borde-fuerte bg-papel p-4">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <p class="truncate font-serif text-xl font-semibold text-espresso">{{ usuarioCarnet.nombre }}</p>
+              <p class="mt-0.5 truncate font-mono text-xs text-mist">{{ usuarioCarnet.email }}</p>
+              <p v-if="usuarioCarnet.cargo" class="mt-1 text-xs text-espresso/80">{{ usuarioCarnet.cargo }}</p>
+            </div>
+            <span
+              class="shrink-0 rounded-[2px] border px-2 py-0.5 font-mono text-[0.6875rem] font-semibold"
+              :class="{
+                'border-midnight bg-midnight text-parchment': usuarioCarnet.rol === 'gerente',
+                'border-advertencia-borde bg-advertencia-fondo text-advertencia': usuarioCarnet.rol === 'cajero',
+                'border-borde bg-superficie text-mist': usuarioCarnet.rol === 'invitado',
+              }"
+            >
+              {{ etiquetaRol(usuarioCarnet.rol) }}
+            </span>
+          </div>
+
+          <div class="mt-4 flex flex-col items-center justify-center rounded-[2px] border border-borde bg-white px-3 py-3">
+            <CodigoBarrasSvg
+              :valor="`USR-${usuarioCarnet.id}`"
+              formato="CODE128"
+              :alto="48"
+              :ancho-barra="1.6"
+              :tamano-fuente="13"
+              :etiqueta-aria="`Código de carnet USR-${usuarioCarnet.id}`"
+            />
+          </div>
+
+          <p class="mt-2.5 text-center text-[0.6875rem] text-mist">
+            Escanea este código en POS o Pases para identificar al titular.
+          </p>
+        </div>
+
+        <div class="no-print mt-5 flex justify-end gap-2 border-t border-borde pt-4">
+          <button type="button" class="btn-secundario text-xs" @click="cerrarCarnetUsuario">
+            Cerrar
+          </button>
+          <button type="button" class="btn-primario text-xs" @click="imprimirCarnet">
+            <Printer class="h-3.5 w-3.5 text-parchment" :stroke-width="1.75" aria-hidden="true" />
+            <span>Imprimir carnet</span>
+          </button>
+        </div>
+      </template>
     </dialog>
   </div>
 </template>

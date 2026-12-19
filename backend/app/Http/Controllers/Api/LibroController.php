@@ -79,4 +79,13 @@ class LibroController extends Controller
             $this->libroService->buscarPortadaExterna($validated['isbn'])
         );
     }
+
+    public function buscarFicha(BuscarPortadaRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+
+        return response()->json(
+            $this->libroService->buscarFichaExterna($validated['isbn'])
+        );
+    }
 }
