@@ -492,7 +492,7 @@ onMounted(cargarDatos)
           <CodigoBarrasSvg
             :valor="ticketActual.codigo"
             formato="CODE128"
-            :altura="56"
+            :alto="56"
             :etiqueta-aria="`Código de barras del préstamo ${ticketActual.codigo}`"
           />
           <p class="mt-1 font-mono text-[0.625rem] uppercase tracking-wider text-mist">
