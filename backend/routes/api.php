@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\HorarioAtencionController;
 use App\Http\Controllers\Api\IAController;
 use App\Http\Controllers\Api\LibroController;
 use App\Http\Controllers\Api\PaseLecturaController;
+use App\Http\Controllers\Api\PrestamoSalaController;
 use App\Http\Controllers\Api\ReporteController;
 use App\Http\Controllers\Api\TurnoController;
 use App\Http\Controllers\Api\UsuarioController;
@@ -60,6 +61,13 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::post('/{codigo}/pausar', [PaseLecturaController::class, 'pausar']);
             Route::post('/{codigo}/cancelar', [PaseLecturaController::class, 'cancelar'])
                 ->middleware('rol:gerente');
+        });
+
+        Route::prefix('prestamos-sala')->group(function (): void {
+            Route::get('/', [PrestamoSalaController::class, 'index']);
+            Route::post('/', [PrestamoSalaController::class, 'store']);
+            Route::get('/{codigo}', [PrestamoSalaController::class, 'show']);
+            Route::post('/{codigo}/devolver', [PrestamoSalaController::class, 'devolver']);
         });
     });
 

@@ -5,6 +5,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Ban,
+  BookOpen,
   CheckCircle2,
   Clock,
   PauseCircle,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-vue-next'
 import CodigoBarrasSvg from '../../components/CodigoBarrasSvg.vue'
 import IndicadorLector from '../../components/IndicadorLector.vue'
+import PrestamosSalaPanel from '../../components/PrestamosSalaPanel.vue'
 import { useBarcodeScanner } from '../../composables/useBarcodeScanner'
 import { useAuthStore } from '../../stores/authStore'
 import { useCajaStore } from '../../stores/cajaStore'
@@ -431,6 +433,14 @@ function seleccionarPase(codigo, event = null) {
   panelControlRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
+const tabSala = ref('pases')
+const paseParaPrestamo = ref('')
+
+function irAPrestarDesdePase(codigo) {
+  paseParaPrestamo.value = codigo
+  tabSala.value = 'prestamos'
+}
+
 onMounted(() => {
   if (!cajaStore.inicializada) {
     cajaStore.cargarCajaActual()
@@ -478,6 +488,38 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
+    <div class="no-print inline-flex rounded-[4px] border border-borde-fuerte bg-superficie p-0.5" role="tablist" aria-label="Sección de sala de lectura">
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="tabSala === 'pases'"
+        class="inline-flex items-center gap-1.5 rounded-[2px] px-3.5 py-1.5 text-xs font-semibold transition-colors"
+        :class="tabSala === 'pases' ? 'bg-midnight text-superficie' : 'text-mist hover:bg-papel-alt hover:text-espresso'"
+        @click="tabSala = 'pases'"
+      >
+        <Ticket class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+        <span>Pases de acceso</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="tabSala === 'prestamos'"
+        class="inline-flex items-center gap-1.5 rounded-[2px] px-3.5 py-1.5 text-xs font-semibold transition-colors"
+        :class="tabSala === 'prestamos' ? 'bg-midnight text-superficie' : 'text-mist hover:bg-papel-alt hover:text-espresso'"
+        @click="tabSala = 'prestamos'"
+      >
+        <BookOpen class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+        <span>Préstamos en sala</span>
+      </button>
+    </div>
+
+    <PrestamosSalaPanel
+      v-if="tabSala === 'prestamos'"
+      :pase-inicial="paseParaPrestamo"
+      @prestamo-actualizado="cargarPases"
+    />
+
+    <template v-if="tabSala === 'pases'">
     <div v-if="errorGeneral" role="alert" class="alerta-error no-print">
       <AlertCircle class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
       <span>{{ errorGeneral }}</span>
@@ -881,6 +923,16 @@ onBeforeUnmount(() => {
             </button>
 
             <button
+              v-if="paseActual.estado === 'activo'"
+              type="button"
+              class="btn-primario text-xs"
+              @click="irAPrestarDesdePase(paseActual.codigo)"
+            >
+              <BookOpen class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+              <span>Prestar libro</span>
+            </button>
+
+            <button
               v-if="paseActual.tipo === 'por_hora'"
               type="button"
               :disabled="procesandoAccion || paseActual.estado !== 'activo'"
@@ -1117,5 +1169,6 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </dialog>
+    </template>
   </div>
 </template>

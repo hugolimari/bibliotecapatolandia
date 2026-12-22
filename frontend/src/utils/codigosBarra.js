@@ -106,7 +106,7 @@ export function normalizarPrefijoLayout(raw) {
     .replace(/[\u0000-\u001F\u007F]/g, '')
     .trim()
     .toUpperCase()
-  return limpio.replace(/^(PL|USR|VNT)[\s'\u2019`/_¡?¿-]+/, '$1-')
+  return limpio.replace(/^(PL|PR|USR|VNT)[\s'\u2019`/_¡?¿-]+/, '$1-')
 }
 
 /**
@@ -120,6 +120,10 @@ export function clasificarCodigoBarra(raw) {
 
   if (/^PL-[A-Z0-9]{4,30}$/.test(normalizado)) {
     return { tipo: 'pase', codigo: normalizado, raw: original }
+  }
+
+  if (/^PR-[A-Z0-9]{4,30}$/.test(normalizado)) {
+    return { tipo: 'prestamo', codigo: normalizado, raw: original }
   }
 
   const matchUsuario = normalizado.match(/^USR-(\d{1,10})$/)

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Caja;
 use App\Models\MovimientoCaja;
 use App\Models\PaseLectura;
+use App\Models\PrestamoSala;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -256,6 +257,18 @@ class PaseLecturaService
                 ];
             }
 
+            $librosSinDevolver = PrestamoSala::query()
+                ->where('pase_lectura_id', $pase->id)
+                ->where('estado', 'prestado')
+                ->count();
+
+            if ($librosSinDevolver > 0) {
+                return [
+                    'error' => "Este pase tiene {$librosSinDevolver} libro(s) sin devolver en sala. Registra la devolución antes de pausar.",
+                    'pase' => $pase,
+                ];
+            }
+
             $minutosTranscurridos = $this->calcularMinutosTranscurridos($pase->ultima_entrada_at, $ahora);
             $nuevosConsumidos = $pase->minutos_consumidos + $minutosTranscurridos;
 
@@ -325,7 +338,7 @@ class PaseLecturaService
     /**
      * Evalúa y persiste la expiración perezosa de un pase bloqueado dentro de una transacción.
      */
-    private function sincronizarExpiracion(PaseLectura $pase, CarbonImmutable $ahora): void
+    public function sincronizarExpiracion(PaseLectura $pase, CarbonImmutable $ahora): void
     {
         if (! in_array($pase->estado, ['emitido', 'activo', 'pausado'], true)) {
             return;
@@ -442,7 +455,7 @@ class PaseLecturaService
         return $codigo;
     }
 
-    private function calcularMinutosTranscurridos(?CarbonImmutable $ultimaEntradaAt, CarbonImmutable $ahora): int
+    public function calcularMinutosTranscurridos(?CarbonImmutable $ultimaEntradaAt, CarbonImmutable $ahora): int
     {
         if ($ultimaEntradaAt === null) {
             return 0;

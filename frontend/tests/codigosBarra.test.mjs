@@ -42,6 +42,12 @@ test('clasificarCodigoBarra reconoce pase, usuario, venta, isbn y desconocido', 
     raw: "PL'A1B2C3D4",
   })
 
+  assert.deepEqual(clasificarCodigoBarra("PR'Z9Y8X7W6"), {
+    tipo: 'prestamo',
+    codigo: 'PR-Z9Y8X7W6',
+    raw: "PR'Z9Y8X7W6",
+  })
+
   assert.deepEqual(clasificarCodigoBarra('USR/42'), {
     tipo: 'usuario',
     usuarioId: 42,
