@@ -1182,6 +1182,7 @@ def _build_system_prompt(
     deterministic_answer: str = "",
     context: ChatContext | None = None,
     historial: list[dict[str, str]] | None = None,
+    horarios: list[dict[str, Any]] | None = None,
 ) -> str:
     if libros:
         lineas: list[str] = []
@@ -1224,9 +1225,10 @@ def _build_system_prompt(
         "LÍMITES DE RESPUESTA: Responde en máximo 4 oraciones o una lista breve de hasta 5 puntos. "
         "No procesas pagos, no realizas reservas en línea, no accedes a cuentas personales ni respondes temas ajenos a Biblioteca Patolandia.\n\n"
         f"{' | '.join(contexto_partes)}\n\n"
+        f"Horarios de atención vigentes:\n{_format_horarios_resumen(horarios)}\n\n"
         f"Tarifas oficiales de sala de lectura (en Bs):\n"
         f"- Pase por hora: {tarifas['por_hora']} Bs (vence al cierre del mismo día)\n"
-        f"- Pase hasta el cierre: {tarifas['por_dia']} Bs (solo desde la compra hasta el cierre: {tarifas.get('cierre_semana', '20:30')} L–V / {tarifas.get('cierre_sabado', '19:00')} sáb, no se guarda para el día siguiente)\n"
+        f"- Pase hasta el cierre: {tarifas['por_dia']} Bs (solo desde la compra hasta el cierre del mismo día; no se guarda para el día siguiente)\n"
         f"- Suscripción mensual: {tarifas['mensual']} Bs (30 días corridos)\n\n"
         f"Catálogo consultado en tiempo real:\n{catalogo_lineas}"
         f"{_format_historial_block(historial)}"
@@ -1494,6 +1496,7 @@ def answer_chat(
             deterministic_answer=deterministic_answer,
             context=new_context,
             historial=historial_input,
+            horarios=horarios_input,
         )
         llm_respuesta = _call_llm(mensaje, system_prompt)
 

@@ -259,6 +259,14 @@ async function procesarCodigoEscaneado(scan) {
     return
   }
 
+  if (scan.tipo === 'prestamo') {
+    prestamoEscaneado.value = scan.codigo
+    tabSala.value = 'prestamos'
+    emitirTonoLector('ok')
+    notificarEscaneo(`Préstamo ${scan.codigo} listo para devolución`, 'ok')
+    return
+  }
+
   if (scan.tipo !== 'pase') {
     const rawNormalizado = normalizarPrefijoLayout(scan.raw || scan.valor)
     if (!/^PL-[A-Z0-9]{4,30}$/.test(rawNormalizado)) {
@@ -269,6 +277,9 @@ async function procesarCodigoEscaneado(scan) {
     scan = { tipo: 'pase', codigo: rawNormalizado, raw: scan.raw }
   }
 
+  if (tabSala.value !== 'pases') {
+    tabSala.value = 'pases'
+  }
   codigoConsulta.value = scan.codigo
   const ok = await consultarPase(scan.codigo)
   if (!ok || !paseActual.value) {
@@ -435,6 +446,7 @@ function seleccionarPase(codigo, event = null) {
 
 const tabSala = ref('pases')
 const paseParaPrestamo = ref('')
+const prestamoEscaneado = ref('')
 
 function irAPrestarDesdePase(codigo) {
   paseParaPrestamo.value = codigo
@@ -516,7 +528,9 @@ onBeforeUnmount(() => {
     <PrestamosSalaPanel
       v-if="tabSala === 'prestamos'"
       :pase-inicial="paseParaPrestamo"
+      :codigo-prestamo-escaneado="prestamoEscaneado"
       @prestamo-actualizado="cargarPases"
+      @escaneo-consumido="prestamoEscaneado = ''"
     />
 
     <template v-if="tabSala === 'pases'">

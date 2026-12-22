@@ -317,6 +317,18 @@ class PaseLecturaService
                 ];
             }
 
+            $librosSinDevolver = PrestamoSala::query()
+                ->where('pase_lectura_id', $pase->id)
+                ->where('estado', 'prestado')
+                ->count();
+
+            if ($librosSinDevolver > 0) {
+                return [
+                    'error' => "Este pase tiene {$librosSinDevolver} libro(s) sin devolver en sala. Registra la devolución antes de cancelar.",
+                    'pase' => $pase,
+                ];
+            }
+
             $pase->estado = 'cancelado';
             $pase->save();
 
@@ -421,7 +433,7 @@ class PaseLecturaService
                 $minutos = (int) $minutosSolicitados;
                 $minutosRestantes = max(0, (int) floor(($finVigencia->getTimestamp() - $ahora->getTimestamp()) / 60));
 
-                if (! $todoElDia && $minutosRestantes < $minutos) {
+                if ($minutosRestantes < $minutos) {
                     throw new HttpResponseException(response()->json([
                         'message' => "Solo quedan {$minutosRestantes} min antes del cierre de hoy ({$horaCierreCorta}). Elige una duración menor o un pase hasta el cierre; el tiempo no se traslada al día siguiente.",
                     ], Response::HTTP_UNPROCESSABLE_ENTITY));

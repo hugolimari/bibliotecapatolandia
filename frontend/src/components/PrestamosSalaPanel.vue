@@ -21,9 +21,13 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  codigoPrestamoEscaneado: {
+    type: String,
+    default: '',
+  },
 })
 
-const emit = defineEmits(['prestamo-actualizado'])
+const emit = defineEmits(['prestamo-actualizado', 'escaneo-consumido'])
 
 const prestamos = ref([])
 const pasesActivos = ref([])
@@ -55,6 +59,17 @@ watch(
       form.pase_codigo = nuevo
     }
   },
+)
+
+watch(
+  () => props.codigoPrestamoEscaneado,
+  (nuevo) => {
+    if (nuevo) {
+      codigoDevolucion.value = nuevo
+      emit('escaneo-consumido')
+    }
+  },
+  { immediate: true },
 )
 
 const librosFiltrados = computed(() => {
@@ -442,7 +457,7 @@ onMounted(cargarDatos)
     <!-- Ticket imprimible de préstamo con ID y código de barras CODE128 -->
     <dialog
       ref="dialogTicketRef"
-      class="dialog-editorial max-w-md p-6 print:m-0 print:max-w-none print:border-0 print:p-2 print:shadow-none"
+      class="dialog-editorial print-area max-w-md p-6 print:m-0 print:max-w-none print:border-0 print:p-2 print:shadow-none"
       @cancel.prevent="manejarCancelDialogo($event, dialogTicketRef, cerrarTicket)"
       @click="manejarClickBackdrop($event, dialogTicketRef, cerrarTicket)"
     >
