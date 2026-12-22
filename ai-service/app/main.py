@@ -8,7 +8,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.config import settings
 from app.db import close_db_pool
 from app.services.chatbot import answer_chat
+from app.services.insights import analyze_anomalies, answer_copilot, suggest_book_metadata
 from app.services.predictor import predict_demand
+from app.services.recommendations import recommend_bought_together
 
 
 def verify_internal_token(
@@ -38,6 +40,15 @@ class PrediccionItem(BaseModel):
     periodo: str
     demanda_estimada: int = Field(ge=0)
     confianza: float = Field(ge=50.0, le=98.0)
+    rango_bajo: int | None = Field(default=None, ge=0)
+    rango_alto: int | None = Field(default=None, ge=0)
+
+
+class HistorialTurnoPayload(BaseModel):
+    emisor: str = Field(pattern=r"^(usuario|bot)$")
+    texto: str = Field(min_length=1, max_length=600)
+
+    model_config = ConfigDict(extra="ignore")
 
 
 class TarifasPayload(BaseModel):
@@ -63,6 +74,22 @@ class ChatRequest(BaseModel):
     mensaje: str = Field(min_length=1, max_length=1000)
     tarifas: TarifasPayload | None = None
     contexto: ChatContextPayload | None = None
+    historial: list[HistorialTurnoPayload] = Field(default_factory=list, max_length=8)
+
+
+class RecomendacionesRequest(BaseModel):
+    libro_ids: list[int] = Field(min_length=1, max_length=15)
+    limit: int = Field(default=3, ge=1, le=8)
+
+
+class CopilotoRequest(BaseModel):
+    pregunta: str = Field(min_length=2, max_length=400)
+
+
+class SugerirLibroRequest(BaseModel):
+    titulo: str = Field(min_length=2, max_length=200)
+    autor: str | None = Field(default="", max_length=150)
+    descripcion: str | None = Field(default="", max_length=2000)
 
 
 class LibroRecomendado(BaseModel):
@@ -123,4 +150,45 @@ def chat(payload: ChatRequest) -> dict[str, Any]:
     """Responde consultas de catálogo y tarifas con NLP local, SQL real y fallback determinístico."""
     tarifas_dict = payload.tarifas.model_dump() if payload.tarifas else None
     contexto_dict = payload.contexto.model_dump() if payload.contexto else None
-    return answer_chat(payload.mensaje.strip(), tarifas_dict, contexto_dict)
+    historial_list = [h.model_dump() for h in payload.historial] if payload.historial else None
+    return answer_chat(payload.mensaje.strip(), tarifas_dict, contexto_dict, historial_list)
+
+
+@app.post(
+    "/recommendations/together",
+    dependencies=[Depends(verify_internal_token)],
+)
+def recommendations_together(payload: RecomendacionesRequest) -> list[dict[str, Any]]:
+    """Sugiere títulos frecuentemente vendidos juntos usando reglas de asociación."""
+    return recommend_bought_together(payload.libro_ids, payload.limit)
+
+
+@app.get(
+    "/insights/anomalias",
+    dependencies=[Depends(verify_internal_token)],
+)
+def insights_anomalias() -> dict[str, Any]:
+    """Detecta anomalías de caja, stock muerto y picos de afluencia de sala."""
+    return analyze_anomalies()
+
+
+@app.post(
+    "/insights/copiloto",
+    dependencies=[Depends(verify_internal_token)],
+)
+def insights_copiloto(payload: CopilotoRequest) -> dict[str, Any]:
+    """Responde consultas gerenciales usando plantillas SQL estrictamente parametrizadas."""
+    return answer_copilot(payload.pregunta.strip())
+
+
+@app.post(
+    "/libros/sugerir",
+    dependencies=[Depends(verify_internal_token)],
+)
+def libros_sugerir(payload: SugerirLibroRequest) -> dict[str, Any]:
+    """Sugiere categoría, rango de precio competitivo y sinopsis limpia por similitud TF-IDF."""
+    return suggest_book_metadata(
+        titulo=payload.titulo.strip(),
+        autor=(payload.autor or "").strip(),
+        descripcion=(payload.descripcion or "").strip(),
+    )

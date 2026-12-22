@@ -45,7 +45,10 @@ const vistaCatalogo = ref('grid') // 'grid' | 'list'
 const inputBusquedaRef = ref(null)
 
 const carrito = ref([])
+const sugerenciasPos = ref([])
 const metodoPago = ref('efectivo')
+let timerSugerenciasPos = null
+let solicitudSugerenciasPos = 0
 const montoRecibidoInput = ref('')
 const clienteIdInput = ref('')
 const mostrarClienteId = ref(false)
@@ -261,6 +264,42 @@ watch(metodoPago, (nuevo) => {
   }
 })
 
+watch(
+  () => carrito.value.map((i) => i.libro.id).join(','),
+  (idsKey) => {
+    clearTimeout(timerSugerenciasPos)
+    if (!idsKey) {
+      sugerenciasPos.value = []
+      return
+    }
+    const ids = idsKey.split(',').map((v) => Number(v)).filter((v) => v > 0)
+    timerSugerenciasPos = setTimeout(async () => {
+      solicitudSugerenciasPos += 1
+      const miSol = solicitudSugerenciasPos
+      try {
+        const { data } = await api.post('/ia/recomendaciones', {
+          libro_ids: ids,
+          limit: 2,
+        })
+        if (miSol !== solicitudSugerenciasPos) return
+        const enCarrito = new Set(carrito.value.map((i) => i.libro.id))
+        sugerenciasPos.value = (Array.isArray(data) ? data : []).filter(
+          (item) => !enCarrito.has(item.id) && Number(item.stock_venta) > 0,
+        )
+      } catch {
+        if (miSol === solicitudSugerenciasPos) {
+          sugerenciasPos.value = []
+        }
+      }
+    }, 280)
+  },
+)
+
+function agregarSugerenciaPos(item) {
+  const real = libros.value.find((l) => l.id === item.id) ?? item
+  agregarAlCarrito(real)
+}
+
 const cantidadEnCarrito = (libroId) => {
   return carrito.value.find((i) => i.libro.id === libroId)?.cantidad ?? 0
 }
@@ -463,6 +502,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', manejarAtajosTeclado)
   clearTimeout(toastTimer)
+  clearTimeout(timerSugerenciasPos)
   clearTimeout(avisoEscaneoTimer)
   clearTimeout(resaltadoTimer)
 })
@@ -912,6 +952,36 @@ onBeforeUnmount(() => {
 
         <!-- Pie fijo de cobro rápido (siempre visible) -->
         <div class="shrink-0 space-y-3 border-t border-borde bg-papel/75 p-4">
+          <div
+            v-if="sugerenciasPos.length > 0 && cajaStore.tieneCajaAbierta"
+            class="rounded-[2px] border border-borde bg-superficie p-2.5"
+          >
+            <p class="font-mono text-[0.625rem] uppercase tracking-[0.08em] text-leather">
+              Sugeridos para sumar (IA)
+            </p>
+            <div class="mt-1.5 space-y-1.5">
+              <div
+                v-for="sug in sugerenciasPos"
+                :key="sug.id"
+                class="flex items-center justify-between gap-2 text-xs"
+              >
+                <div class="min-w-0 flex-1">
+                  <p class="truncate font-medium text-espresso">{{ sug.titulo }}</p>
+                  <p class="truncate font-mono text-[0.625rem] text-mist">
+                    {{ formatearBs(sug.precio_venta) }} · {{ sug.motivo }}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  class="shrink-0 rounded-[2px] border border-borde-fuerte bg-papel px-2 py-1 font-mono text-[0.625rem] font-semibold text-midnight hover:bg-midnight hover:text-superficie"
+                  @click="agregarSugerenciaPos(sug)"
+                >
+                  + Agregar
+                </button>
+              </div>
+            </div>
+          </div>
+
           <!-- Cliente opcional compacto -->
           <div>
             <button

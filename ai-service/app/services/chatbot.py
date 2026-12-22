@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from collections import Counter
+from datetime import datetime, timedelta, timezone, tzinfo
 from decimal import Decimal
 import logging
 import re
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 
@@ -535,6 +537,55 @@ def _search_catalog_detailed(
     return [], False, closest, categorias
 
 
+def _resolve_tz() -> tzinfo | None:
+    cleaned = settings.app_timezone.strip()
+    if not cleaned:
+        return None
+    try:
+        return ZoneInfo(cleaned)
+    except ZoneInfoNotFoundError:
+        if cleaned == "America/La_Paz":
+            return timezone(timedelta(hours=-4), name="BOT")
+        return None
+
+
+def _closing_status_note(tarifas: dict[str, str], now_override: datetime | None = None) -> str:
+    """Genera un aviso breve según la hora local real de Biblioteca Patolandia y el horario de cierre."""
+    tz = _resolve_tz()
+    ahora = now_override or (datetime.now(tz) if tz is not None else datetime.now())
+    weekday = ahora.weekday()  # 0=lun .. 5=sab .. 6=dom
+
+    if weekday == 6:
+        return "Estado actual: hoy domingo la sala no tiene horario regular (atendemos de lunes a viernes 08:30–20:30 y sábados 09:30–19:00)."
+
+    cierre_str = tarifas.get("cierre_sabado", "19:00") if weekday == 5 else tarifas.get("cierre_semana", "20:30")
+    try:
+        ch, cm = [int(p) for p in cierre_str[:5].split(":")]
+    except Exception:
+        ch, cm = (19, 0) if weekday == 5 else (20, 30)
+
+    cierre_dt = ahora.replace(hour=ch, minute=cm, second=0, microsecond=0)
+    apertura_h, apertura_m = (9, 30) if weekday == 5 else (8, 30)
+    apertura_dt = ahora.replace(hour=apertura_h, minute=apertura_m, second=0, microsecond=0)
+
+    if ahora >= cierre_dt:
+        return (
+            f"Estado actual: la sala ya cerró hoy ({cierre_str}). "
+            "Los pases por hora o hasta el cierre no se emiten después del cierre porque no se guardan para mañana; "
+            "la suscripción mensual sí puede emitirse en cualquier momento."
+        )
+    if ahora < apertura_dt:
+        return f"Estado actual: abrimos hoy a las {apertura_h:02d}:{apertura_m:02d} y cerramos a las {cierre_str}."
+
+    restantes_min = max(0, int((cierre_dt - ahora).total_seconds() // 60))
+    if restantes_min <= 90:
+        return (
+            f"Estado actual: hoy cerramos a las {cierre_str} (quedan aprox. {restantes_min} min). "
+            "Ten en cuenta que cualquier pase por hora o hasta el cierre termina a esa hora."
+        )
+    return f"Estado actual: abierto hoy hasta las {cierre_str} (quedan aprox. {restantes_min // 60} h {restantes_min % 60:02d} min)."
+
+
 def _format_tarifas_short(tarifas: dict[str, str]) -> str:
     return (
         f"Tarifas de sala de lectura: pase por hora {tarifas['por_hora']} Bs, "
@@ -570,6 +621,7 @@ def _format_tarifas_detailed(tarifas: dict[str, str], filters: ChatFilters) -> s
         f"\nCondiciones de uso: los pases por hora permiten pausar el tiempo en salidas temporales y vencen a la hora de cierre de hoy ({cierre_semana} L–V / {cierre_sabado} sáb); "
         f"el pase hasta el cierre también termina a esa hora y no se guarda para el día siguiente. El mensual dura 30 días corridos desde su emisión."
     )
+    partes.append(f"\n{_closing_status_note(tarifas)}")
     return "\n".join(partes)
 
 
@@ -1022,12 +1074,27 @@ def _handle_similares(
     return respuesta, final_books, new_ctx, _build_dynamic_suggestions("similares", final_books, filters)
 
 
+def _format_historial_block(historial: list[dict[str, str]] | None) -> str:
+    if not historial:
+        return ""
+    lineas: list[str] = []
+    for turno in historial[-6:]:
+        rol = "Usuario" if str(turno.get("emisor") or "") == "usuario" else "Asistente"
+        texto = str(turno.get("texto") or "").strip().replace("\n", " ")
+        if texto:
+            lineas.append(f"- {rol}: {texto[:240]}")
+    if not lineas:
+        return ""
+    return "\n\nHistorial reciente de la conversación:\n" + "\n".join(lineas)
+
+
 def _build_system_prompt(
     libros: list[dict[str, Any]],
     tarifas: dict[str, str],
     intent: str = "busqueda_catalogo",
     deterministic_answer: str = "",
     context: ChatContext | None = None,
+    historial: list[dict[str, str]] | None = None,
 ) -> str:
     if libros:
         lineas: list[str] = []
@@ -1075,6 +1142,7 @@ def _build_system_prompt(
         f"- Pase hasta el cierre: {tarifas['por_dia']} Bs (solo desde la compra hasta el cierre: {tarifas.get('cierre_semana', '20:30')} L–V / {tarifas.get('cierre_sabado', '19:00')} sáb, no se guarda para el día siguiente)\n"
         f"- Suscripción mensual: {tarifas['mensual']} Bs (30 días corridos)\n\n"
         f"Catálogo consultado en tiempo real:\n{catalogo_lineas}"
+        f"{_format_historial_block(historial)}"
         f"{referencia_bloque}"
     )
 
@@ -1151,6 +1219,7 @@ def answer_chat(
     mensaje: str,
     tarifas_input: dict[str, Any] | None = None,
     contexto_input: dict[str, Any] | None = None,
+    historial_input: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """
     Motor conversacional local (NLP + scikit-learn + SQL de solo lectura):
@@ -1203,6 +1272,7 @@ def answer_chat(
             "- Lunes a Viernes: 08:30 – 20:30\n"
             "- Sábados: 09:30 – 19:00\n"
             "- Dirección: Zona Sopocachi, Calle Pedro Salazar · La Paz, Bolivia\n\n"
+            f"{_closing_status_note(tarifas)}\n\n"
             f"{_format_tarifas_short(tarifas)}"
         )
         sugerencias = _build_dynamic_suggestions("horarios_ubicacion", [], filters)
@@ -1336,6 +1406,7 @@ def answer_chat(
             intent=intent,
             deterministic_answer=deterministic_answer,
             context=new_context,
+            historial=historial_input,
         )
         llm_respuesta = _call_llm(mensaje, system_prompt)
 

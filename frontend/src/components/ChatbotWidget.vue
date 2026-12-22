@@ -169,9 +169,21 @@ async function enviarMensaje(textoOpcional = null) {
   await desplazarAlFinal()
 
   try {
+    const historialPrevio = mensajes.value
+      .slice(0, -1)
+      .slice(-6)
+      .filter((m) => !m.error && typeof m.texto === 'string' && m.texto.trim() !== '')
+      .map((m) => ({
+        emisor: m.emisor === 'usuario' ? 'usuario' : 'bot',
+        texto: m.texto.trim().slice(0, 600),
+      }))
+
     const payload = { mensaje: texto }
     if (contextoConversacion.value) {
       payload.contexto = contextoConversacion.value
+    }
+    if (historialPrevio.length > 0) {
+      payload.historial = historialPrevio
     }
 
     const { data } = await api.post('/ia/chat', payload)

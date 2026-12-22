@@ -5,7 +5,7 @@ import { ArrowLeft, BookOpen, ShoppingBag } from 'lucide-vue-next'
 import PortadaLibro from '../../components/PortadaLibro.vue'
 import { useAuthStore } from '../../stores/authStore'
 import { useCatalogoStore } from '../../stores/catalogoStore'
-import { extraerMensajeError } from '../../services/api'
+import api, { extraerMensajeError } from '../../services/api'
 import { TARIFAS_SALA, formatearBs } from '../../utils/format'
 
 const route = useRoute()
@@ -13,14 +13,31 @@ const authStore = useAuthStore()
 const catalogoStore = useCatalogoStore()
 
 const libro = ref(null)
+const relacionados = ref([])
 const cargando = ref(true)
 const error = ref('')
+
+async function cargarRelacionados(libroId) {
+  relacionados.value = []
+  try {
+    const { data } = await api.post('/ia/recomendaciones', {
+      libro_ids: [Number(libroId)],
+      limit: 3,
+    })
+    relacionados.value = Array.isArray(data) ? data : []
+  } catch {
+    relacionados.value = []
+  }
+}
 
 async function cargarDetalle(id) {
   cargando.value = true
   error.value = ''
   try {
     libro.value = await catalogoStore.obtenerLibro(id)
+    if (libro.value?.id) {
+      cargarRelacionados(libro.value.id)
+    }
   } catch (err) {
     error.value = extraerMensajeError(err, 'No se pudo encontrar el libro solicitado.')
     libro.value = null
@@ -170,5 +187,48 @@ watch(
         </div>
       </div>
     </article>
+
+    <section
+      v-if="libro && relacionados.length > 0"
+      class="mt-12 border-t border-borde pt-8"
+      aria-labelledby="titulo-relacionados"
+    >
+      <p class="font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-leather">
+        Recomendaciones del catálogo
+      </p>
+      <h2 id="titulo-relacionados" class="mt-1 font-serif text-2xl font-semibold text-espresso">
+        Lectores que llevaron este título también llevaron
+      </h2>
+
+      <div class="mt-5 grid gap-4 sm:grid-cols-3">
+        <RouterLink
+          v-for="item in relacionados"
+          :key="item.id"
+          :to="`/libros/${item.id}`"
+          class="group flex items-start gap-3 border border-borde bg-superficie p-3.5 transition-colors hover:border-midnight"
+        >
+          <PortadaLibro
+            :titulo="item.titulo"
+            :autor="item.autor"
+            :categoria="item.categoria"
+            :portada-url="item.portada_url"
+            tamano="xs"
+            aria-hidden="true"
+          />
+          <div class="min-w-0 flex-1">
+            <h3 class="line-clamp-2 font-serif text-sm font-semibold text-espresso group-hover:text-midnight">
+              {{ item.titulo }}
+            </h3>
+            <p class="mt-0.5 truncate text-xs text-mist">{{ item.autor }}</p>
+            <p class="mt-2 font-mono text-xs font-semibold text-midnight">
+              {{ formatearBs(item.precio_venta) }}
+            </p>
+            <p v-if="item.motivo" class="mt-0.5 font-mono text-[0.625rem] text-leather">
+              {{ item.motivo }}
+            </p>
+          </div>
+        </RouterLink>
+      </div>
+    </section>
   </div>
 </template>

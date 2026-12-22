@@ -33,6 +33,9 @@ class ChatRequest extends FormRequest
             'contexto.ultima_categoria' => ['nullable', 'string', 'max:120'],
             'contexto.ultima_intencion' => ['nullable', 'string', 'max:60'],
             'contexto.ultima_modalidad' => ['nullable', 'string', 'in:sala,venta'],
+            'historial' => ['nullable', 'array', 'max:8'],
+            'historial.*.emisor' => ['required_with:historial', 'string', 'in:usuario,bot'],
+            'historial.*.texto' => ['required_with:historial', 'string', 'min:1', 'max:600'],
         ];
     }
 }

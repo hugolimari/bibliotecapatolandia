@@ -276,4 +276,121 @@ class IAIntegrationTest extends TestCase
             $this->assertTrue($registro->generado_en->lessThanOrEqualTo($ahora));
         }
     }
+
+    public function test_predicciones_incluyen_metricas_enriquecidas_y_chat_reenvia_historial(): void
+    {
+        $gerente = User::factory()->gerente()->create();
+        $libro = Libro::create([
+            'isbn' => '978-0132350884',
+            'titulo' => 'Código Limpio',
+            'autor' => 'Robert C. Martin',
+            'categoria' => 'Programación',
+            'precio_venta' => '120.00',
+            'stock_venta' => 4,
+            'stock_sala' => 2,
+        ]);
+
+        PrediccionDemanda::create([
+            'libro_id' => $libro->id,
+            'periodo' => '2027-01',
+            'demanda_estimada' => 12,
+            'confianza' => '82.00',
+            'generado_en' => now(),
+        ]);
+
+        Sanctum::actingAs($gerente);
+        $this->getJson('/api/ia/predicciones?periodo=2027-01')
+            ->assertOk()
+            ->assertJsonStructure([
+                '*' => [
+                    'id',
+                    'libro_id',
+                    'periodo',
+                    'demanda_estimada',
+                    'confianza',
+                    'rango_bajo',
+                    'rango_alto',
+                    'dias_cobertura',
+                    'cantidad_sugerida_compra',
+                    'riesgo_quiebre',
+                    'explicacion',
+                ],
+            ]);
+
+        Http::fake([
+            'http://127.0.0.1:8001/chat' => Http::response([
+                'respuesta' => 'Respuesta contextual.',
+                'libros_recomendados' => [],
+                'sugerencias' => [],
+                'contexto' => null,
+            ], 200),
+        ]);
+
+        $this->postJson('/api/ia/chat', [
+            'mensaje' => '¿Y el segundo cuánto cuesta?',
+            'historial' => [
+                ['emisor' => 'usuario', 'texto' => 'Libros de programación'],
+                ['emisor' => 'bot', 'texto' => 'Tengo dos títulos disponibles.'],
+            ],
+        ])->assertOk();
+
+        Http::assertSent(fn (HttpClientRequest $req): bool => isset($req['historial']) && count($req['historial']) === 2);
+    }
+
+    public function test_nuevos_endpoints_ia_y_control_de_acceso_gerente(): void
+    {
+        Http::fake([
+            'http://127.0.0.1:8001/recommendations/together' => Http::response([
+                [
+                    'id' => 2,
+                    'titulo' => 'El Programador Pragmático',
+                    'autor' => 'David Thomas',
+                    'precio_venta' => '170.00',
+                    'stock_venta' => 5,
+                    'stock_sala' => 2,
+                    'origen' => 'co_compra',
+                    'motivo' => 'Comprado junto 2 veces',
+                ],
+            ], 200),
+            'http://127.0.0.1:8001/insights/anomalias' => Http::response([
+                'alertas' => [],
+                'stock_muerto' => [],
+                'afluencia_sala' => ['total_pases' => 0],
+                'resumen' => ['total_alertas' => 0, 'total_stock_muerto' => 0, 'cajas_analizadas' => 0],
+            ], 200),
+            'http://127.0.0.1:8001/insights/copiloto' => Http::response([
+                'respuesta' => 'Resumen de prueba.',
+                'metricas' => [],
+                'sugerencias' => [],
+            ], 200),
+            'http://127.0.0.1:8001/libros/sugerir' => Http::response([
+                'categoria_sugerida' => 'Programación',
+                'confianza_categoria' => 91.5,
+                'precio_sugerido' => '180.00',
+            ], 200),
+        ]);
+
+        // Recomendaciones públicas funcionan sin token
+        $this->postJson('/api/ia/recomendaciones', [
+            'libro_ids' => [1],
+            'limit' => 3,
+        ])->assertOk()
+            ->assertJsonPath('0.origen', 'co_compra');
+
+        // Endpoints ejecutivos bloqueados para no-gerente
+        $cajero = User::factory()->cajero()->create();
+        Sanctum::actingAs($cajero);
+
+        $this->getJson('/api/ia/anomalias')->assertForbidden();
+        $this->postJson('/api/ia/copiloto', ['pregunta' => 'Resumen'])->assertForbidden();
+        $this->postJson('/api/ia/sugerir-libro', ['titulo' => 'Arquitectura Limpia'])->assertForbidden();
+
+        // Gerente puede consultar todos
+        $gerente = User::factory()->gerente()->create();
+        Sanctum::actingAs($gerente);
+
+        $this->getJson('/api/ia/anomalias')->assertOk()->assertJsonPath('resumen.total_alertas', 0);
+        $this->postJson('/api/ia/copiloto', ['pregunta' => 'Resumen'])->assertOk()->assertJsonPath('respuesta', 'Resumen de prueba.');
+        $this->postJson('/api/ia/sugerir-libro', ['titulo' => 'Arquitectura Limpia'])->assertOk()->assertJsonPath('categoria_sugerida', 'Programación');
+    }
 }

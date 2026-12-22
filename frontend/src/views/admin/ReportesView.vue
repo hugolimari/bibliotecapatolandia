@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { AlertCircle, AlertTriangle, BarChart3, BookOpen, FileSpreadsheet, FileText, Wallet } from 'lucide-vue-next'
+import { AlertCircle, AlertTriangle, BarChart3, BookOpen, FileSpreadsheet, FileText, Send, Sparkles, Wallet } from 'lucide-vue-next'
 import api, { extraerMensajeError } from '../../services/api'
 import { etiquetaMetodoPago, etiquetaOrigenMovimiento, formatearBs, formatearFechaHora } from '../../utils/format'
 
@@ -20,6 +20,51 @@ const reporteCaja = ref(null)
 
 const exportandoPdf = ref(false)
 const exportandoExcel = ref(false)
+
+const anomaliasIa = ref(null)
+const cargandoAnomalias = ref(false)
+const preguntaCopiloto = ref('')
+const respondiendoCopiloto = ref(false)
+const respuestaCopiloto = ref(null)
+const errorIa = ref('')
+
+const preguntasRapidasCopiloto = [
+  'Resumen de ventas vs mes anterior',
+  'Ingresos por método de pago',
+  '¿Qué categorías vendieron más?',
+  'Stock muerto',
+  'Anomalías de caja',
+  'Afluencia de sala',
+]
+
+async function cargarAnomaliasIa() {
+  cargandoAnomalias.value = true
+  errorIa.value = ''
+  try {
+    const { data } = await api.get('/ia/anomalias')
+    anomaliasIa.value = data
+  } catch (err) {
+    errorIa.value = extraerMensajeError(err, 'No se pudieron cargar las alertas inteligentes.')
+  } finally {
+    cargandoAnomalias.value = false
+  }
+}
+
+async function consultarCopiloto(preguntaOpcional = null) {
+  const texto = (preguntaOpcional ?? preguntaCopiloto.value).trim()
+  if (!texto || respondiendoCopiloto.value) return
+  if (preguntaOpcional !== null) preguntaCopiloto.value = texto
+  respondiendoCopiloto.value = true
+  errorIa.value = ''
+  try {
+    const { data } = await api.post('/ia/copiloto', { pregunta: texto })
+    respuestaCopiloto.value = data
+  } catch (err) {
+    errorIa.value = extraerMensajeError(err, 'El copiloto gerencial no pudo responder en este momento.')
+  } finally {
+    respondiendoCopiloto.value = false
+  }
+}
 
 const datosReporteActivo = computed(() => {
   if (tabActiva.value === 'ventas') return reporteVentas.value
@@ -149,6 +194,7 @@ function limpiarFechas() {
 
 onMounted(() => {
   cargarReporteActual()
+  cargarAnomaliasIa()
 })
 
 onBeforeUnmount(() => {
@@ -684,5 +730,163 @@ onBeforeUnmount(() => {
         </div>
       </section>
     </div>
+
+    <!-- Inteligencia Operativa (IA): Alertas, Stock muerto, Afluencia y Copiloto Gerencial -->
+    <section class="grid gap-6 border-t border-borde pt-6 lg:grid-cols-12" aria-labelledby="titulo-ia-reportes">
+      <div class="panel-editorial space-y-4 p-5 lg:col-span-6">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-borde pb-3">
+          <div class="flex items-center gap-2">
+            <Sparkles class="h-4 w-4 text-leather" :stroke-width="1.75" aria-hidden="true" />
+            <h2 id="titulo-ia-reportes" class="font-serif text-xl font-semibold text-espresso">
+              Alertas Inteligentes (IA)
+            </h2>
+          </div>
+          <button
+            type="button"
+            class="btn-secundario px-2.5 py-1 text-xs"
+            :disabled="cargandoAnomalias"
+            @click="cargarAnomaliasIa"
+          >
+            {{ cargandoAnomalias ? 'Analizando...' : 'Actualizar' }}
+          </button>
+        </div>
+
+        <p v-if="errorIa" role="alert" class="alerta-error text-xs">
+          <AlertCircle class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+          <span>{{ errorIa }}</span>
+        </p>
+
+        <div v-if="cargandoAnomalias && !anomaliasIa" class="py-6 text-center font-mono text-xs text-mist">
+          Analizando cajas, rotación y sala de lectura...
+        </div>
+
+        <template v-else-if="anomaliasIa">
+          <div class="grid grid-cols-3 divide-x divide-borde border border-borde bg-papel text-center">
+            <div class="p-2.5">
+              <p class="font-mono text-[0.625rem] uppercase text-mist">Alertas</p>
+              <p class="font-mono text-lg font-semibold text-espresso">{{ anomaliasIa.resumen?.total_alertas ?? 0 }}</p>
+            </div>
+            <div class="p-2.5">
+              <p class="font-mono text-[0.625rem] uppercase text-mist">Stock muerto</p>
+              <p class="font-mono text-lg font-semibold text-espresso">{{ anomaliasIa.resumen?.total_stock_muerto ?? 0 }}</p>
+            </div>
+            <div class="p-2.5">
+              <p class="font-mono text-[0.625rem] uppercase text-mist">Pases sala</p>
+              <p class="font-mono text-lg font-semibold text-espresso">{{ anomaliasIa.afluencia_sala?.total_pases ?? 0 }}</p>
+            </div>
+          </div>
+
+          <div v-if="anomaliasIa.alertas?.length" class="space-y-2">
+            <p class="font-mono text-[0.625rem] uppercase tracking-[0.08em] text-mist">Anomalías detectadas</p>
+            <article
+              v-for="(alerta, idx) in anomaliasIa.alertas"
+              :key="idx"
+              class="rounded-[2px] border px-3 py-2 text-xs"
+              :class="
+                alerta.severidad === 'alta'
+                  ? 'border-alerta-borde bg-alerta-fondo text-alerta'
+                  : 'border-advertencia-borde bg-advertencia-fondo text-advertencia'
+              "
+            >
+              <p class="font-semibold">{{ alerta.titulo }}</p>
+              <p class="mt-0.5 text-[0.6875rem] opacity-90">{{ alerta.detalle }}</p>
+            </article>
+          </div>
+          <p v-else class="text-xs text-exito">
+            Sin anomalías estadísticas en cajas ni cancelaciones recientes.
+          </p>
+
+          <div v-if="anomaliasIa.stock_muerto?.length" class="space-y-1.5 border-t border-borde pt-3">
+            <p class="font-mono text-[0.625rem] uppercase tracking-[0.08em] text-mist">
+              Stock sin rotación (90 días)
+            </p>
+            <div
+              v-for="item in anomaliasIa.stock_muerto.slice(0, 4)"
+              :key="item.id"
+              class="flex items-start justify-between gap-2 text-xs"
+            >
+              <div class="min-w-0">
+                <p class="truncate font-medium text-espresso">{{ item.titulo }}</p>
+                <p class="text-[0.6875rem] text-mist">{{ item.recomendacion }}</p>
+              </div>
+              <span class="shrink-0 font-mono text-[0.6875rem] text-leather">
+                {{ item.stock_venta }} unid.
+              </span>
+            </div>
+          </div>
+
+          <p
+            v-if="anomaliasIa.afluencia_sala?.recomendacion_turno"
+            class="border-t border-borde pt-3 text-xs leading-relaxed text-espresso/85"
+          >
+            <strong class="font-semibold text-midnight">Afluencia en sala:</strong>
+            {{ anomaliasIa.afluencia_sala.recomendacion_turno }}
+          </p>
+        </template>
+      </div>
+
+      <div class="panel-editorial space-y-4 p-5 lg:col-span-6">
+        <div class="flex items-center gap-2 border-b border-borde pb-3">
+          <BarChart3 class="h-4 w-4 text-midnight" :stroke-width="1.75" aria-hidden="true" />
+          <h2 class="font-serif text-xl font-semibold text-espresso">Copiloto Gerencial</h2>
+        </div>
+
+        <p class="text-xs text-mist">
+          Consultas rápidas en lenguaje natural con datos reales en solo lectura (plantillas SQL seguras).
+        </p>
+
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            v-for="chip in preguntasRapidasCopiloto"
+            :key="chip"
+            type="button"
+            class="rounded-full border border-borde-fuerte bg-papel px-2.5 py-1 text-[0.6875rem] text-espresso transition-colors hover:border-midnight hover:bg-papel-alt"
+            @click="consultarCopiloto(chip)"
+          >
+            {{ chip }}
+          </button>
+        </div>
+
+        <form class="flex gap-2" @submit.prevent="consultarCopiloto()">
+          <label for="copiloto-input" class="sr-only">Pregunta para el copiloto gerencial</label>
+          <input
+            id="copiloto-input"
+            v-model="preguntaCopiloto"
+            type="text"
+            maxlength="400"
+            placeholder="Ej: ¿Cuánto entró por QR vs efectivo?"
+            class="input-editorial flex-1 text-xs"
+          />
+          <button
+            type="submit"
+            :disabled="respondiendoCopiloto || !preguntaCopiloto.trim()"
+            class="btn-primario px-3 text-xs"
+          >
+            <Send class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+            <span>Consultar</span>
+          </button>
+        </form>
+
+        <div v-if="respondiendoCopiloto" class="py-4 font-mono text-xs text-mist">
+          Consultando indicadores reales...
+        </div>
+
+        <div v-else-if="respuestaCopiloto" class="space-y-3 rounded-[2px] border border-borde bg-papel p-3.5">
+          <div v-if="respuestaCopiloto.metricas?.length" class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div
+              v-for="m in respuestaCopiloto.metricas"
+              :key="m.etiqueta"
+              class="border border-borde bg-superficie px-2.5 py-1.5"
+            >
+              <p class="truncate font-mono text-[0.625rem] uppercase text-mist">{{ m.etiqueta }}</p>
+              <p class="truncate font-mono text-xs font-semibold text-midnight">{{ m.valor }}</p>
+            </div>
+          </div>
+          <p class="whitespace-pre-line text-xs leading-relaxed text-espresso">
+            {{ respuestaCopiloto.respuesta }}
+          </p>
+        </div>
+      </div>
+    </section>
   </div>
 </template>

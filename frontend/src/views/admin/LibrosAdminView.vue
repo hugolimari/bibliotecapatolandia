@@ -276,6 +276,8 @@ function limpiarEstadoPortada() {
   eliminarPortada.value = false
   mensajeBusquedaPortada.value = ''
   mensajeBusquedaFicha.value = ''
+  sugerenciaLibro.value = null
+  errorSugerenciaLibro.value = ''
   if (inputPortadaRef.value) {
     inputPortadaRef.value.value = ''
   }
@@ -767,6 +769,38 @@ async function guardarExistencias() {
     errorStock.value = extraerMensajeError(err, 'No se pudieron agregar las existencias.')
   } finally {
     guardandoStock.value = false
+  }
+}
+
+const sugiriendoLibro = ref(false)
+const sugerenciaLibro = ref(null)
+const errorSugerenciaLibro = ref('')
+
+async function sugerirMetadatosLibro() {
+  if (!form.titulo.trim() || sugiriendoLibro.value) {
+    errorSugerenciaLibro.value = 'Escribe al menos el título del libro para generar sugerencias.'
+    return
+  }
+  sugiriendoLibro.value = true
+  errorSugerenciaLibro.value = ''
+  sugerenciaLibro.value = null
+  try {
+    const { data } = await api.post('/ia/sugerir-libro', {
+      titulo: form.titulo.trim(),
+      autor: form.autor.trim(),
+      descripcion: form.descripcion.trim(),
+    })
+    sugerenciaLibro.value = data
+    if (data?.categoria_sugerida && !form.categoria.trim()) {
+      form.categoria = data.categoria_sugerida
+    }
+    if (data?.precio_sugerido && (!form.precio_venta || Number(form.precio_venta) <= 0)) {
+      form.precio_venta = data.precio_sugerido
+    }
+  } catch (err) {
+    errorSugerenciaLibro.value = extraerMensajeError(err, 'No se pudieron obtener sugerencias IA.')
+  } finally {
+    sugiriendoLibro.value = false
   }
 }
 
@@ -1269,11 +1303,22 @@ onBeforeUnmount(() => {
         </div>
 
         <div>
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <label for="libro-desc" class="label-editorial">Sinopsis</label>
-            <span class="font-mono text-[0.6875rem] text-mist">
-              {{ form.descripcion.length }}/{{ LIMITE_SINOPSIS_LIBRO }}
-            </span>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded-[2px] border border-borde-fuerte bg-papel px-2 py-0.5 font-mono text-[0.625rem] font-semibold text-midnight hover:bg-midnight hover:text-superficie disabled:opacity-50"
+                :disabled="sugiriendoLibro"
+                @click="sugerirMetadatosLibro"
+              >
+                <Sparkles class="h-3 w-3" :stroke-width="1.75" aria-hidden="true" />
+                <span>{{ sugiriendoLibro ? 'Sugiriendo...' : 'Sugerir categoría y precio (IA)' }}</span>
+              </button>
+              <span class="font-mono text-[0.6875rem] text-mist">
+                {{ form.descripcion.length }}/{{ LIMITE_SINOPSIS_LIBRO }}
+              </span>
+            </div>
           </div>
           <textarea
             id="libro-desc"
@@ -1282,6 +1327,44 @@ onBeforeUnmount(() => {
             :maxlength="LIMITE_SINOPSIS_LIBRO"
             class="input-editorial"
           ></textarea>
+          <p v-if="errorSugerenciaLibro" class="mt-1 text-xs text-alerta">
+            {{ errorSugerenciaLibro }}
+          </p>
+          <div
+            v-if="sugerenciaLibro?.categoria_sugerida"
+            class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-borde bg-papel-alt/70 px-3 py-2 text-[0.6875rem] text-espresso"
+          >
+            <span>
+              Sugerencia IA:
+              <strong>{{ sugerenciaLibro.categoria_sugerida }}</strong>
+              ({{ sugerenciaLibro.confianza_categoria }}%) ·
+              Precio competitivo:
+              <strong class="font-mono">{{ formatearBs(sugerenciaLibro.precio_sugerido) }}</strong>
+              <span v-if="sugerenciaLibro.precio_min && sugerenciaLibro.precio_max" class="text-mist">
+                ({{ formatearBs(sugerenciaLibro.precio_min) }}–{{ formatearBs(sugerenciaLibro.precio_max) }})
+              </span>
+            </span>
+            <div class="flex gap-1.5">
+              <button
+                type="button"
+                class="rounded-[2px] border border-borde-fuerte bg-superficie px-2 py-0.5 font-mono font-semibold text-midnight hover:bg-midnight hover:text-superficie"
+                @click="
+                  form.categoria = sugerenciaLibro.categoria_sugerida;
+                  if (sugerenciaLibro.precio_sugerido) form.precio_venta = sugerenciaLibro.precio_sugerido;
+                "
+              >
+                Aplicar
+              </button>
+              <button
+                v-if="sugerenciaLibro.sinopsis_limpia && sugerenciaLibro.sinopsis_limpia !== form.descripcion.trim()"
+                type="button"
+                class="rounded-[2px] border border-borde-fuerte bg-superficie px-2 py-0.5 font-mono font-semibold text-espresso hover:bg-papel"
+                @click="form.descripcion = sugerenciaLibro.sinopsis_limpia"
+              >
+                Limpiar sinopsis
+              </button>
+            </div>
+          </div>
         </div>
 
         <div class="rounded-[4px] border border-borde bg-papel p-3.5">

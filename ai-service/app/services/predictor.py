@@ -445,16 +445,36 @@ def predict_demand(periodo_objetivo: str | None = None) -> list[dict[str, Any]]:
             if horizon > 0:
                 sim_series[libro_id].append(raw_val)
 
-    # 4. Cálculo de demanda entera y confianza realista acotada en [50.00, 98.00]
+    # 4. Cálculo de demanda entera, rango de incertidumbre (residuales OOS), cold-start y confianza [50.00, 98.00]
     cobertura = min(1.0, num_months / 12.0)
     effective_horizon = max(1, horizon)
     horizon_factor = 1.0 / (1.0 + 0.12 * (effective_horizon - 1))
     oos_factor = 1.0 if used_out_of_sample else 0.85
 
+    # Medias por categoría para respaldo cold-start en libros nuevos sin ventas
+    cat_avg_active: dict[str, list[float]] = {}
+    for libro in libros:
+        lid = int(libro["id"])
+        cat = str(libro["categoria"])
+        f_i = first_sale_idx[lid]
+        if f_i is not None:
+            active_s = book_series[lid][f_i:]
+            if active_s:
+                cat_avg_active.setdefault(cat, []).append(sum(active_s) / len(active_s))
+
     results: list[dict[str, Any]] = []
     for libro in libros:
         libro_id = int(libro["id"])
+        categoria = str(libro["categoria"])
         raw_val = final_raw_by_book[libro_id]
+        nonzero_months = nonzero_months_by_book[libro_id]
+
+        # Cold-start: si el libro no tiene ninguna venta registrada, mezclar ligeramente con su categoría
+        if nonzero_months == 0 and raw_val < 0.5:
+            cat_vals = cat_avg_active.get(categoria, [])
+            if cat_vals:
+                raw_val = max(raw_val, min(3.0, 0.35 * (sum(cat_vals) / len(cat_vals))))
+
         demanda_estimada = max(0, int(round(raw_val)))
 
         book_errors = errors_by_book.get(libro_id, [])
@@ -466,8 +486,6 @@ def predict_demand(periodo_objetivo: str | None = None) -> list[dict[str, Any]]:
         mean_active = (sum(active_series) / len(active_series)) if active_series else 0.0
 
         precision = 1.0 / (1.0 + (mae / max(1.0, mean_active + 1.0)))
-
-        nonzero_months = nonzero_months_by_book[libro_id]
         soporte_libro = min(1.0, nonzero_months / max(1.0, min(6.0, float(num_months))))
 
         base_score = (0.25 * cobertura + 0.50 * precision + 0.25 * soporte_libro) * oos_factor
@@ -478,12 +496,19 @@ def predict_demand(periodo_objetivo: str | None = None) -> list[dict[str, Any]]:
         raw_conf = 50.0 + 48.0 * base_score * horizon_factor
         confianza = round(min(98.0, max(50.0, raw_conf)), 2)
 
+        # Intervalo estimado basado en error medio absoluto (MAE) out-of-sample
+        spread = max(1, int(round(max(mae, raw_val * 0.12)))) if demanda_estimada > 0 else (1 if nonzero_months == 0 else 0)
+        rango_bajo = max(0, demanda_estimada - spread)
+        rango_alto = max(rango_bajo, demanda_estimada + spread)
+
         results.append(
             {
                 "libro_id": libro_id,
                 "periodo": target_period,
                 "demanda_estimada": demanda_estimada,
                 "confianza": confianza,
+                "rango_bajo": rango_bajo,
+                "rango_alto": rango_alto,
             }
         )
 

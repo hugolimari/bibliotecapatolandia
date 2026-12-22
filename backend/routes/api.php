@@ -22,6 +22,7 @@ Route::prefix('auth')->group(function (): void {
 Route::get('/catalogo', [CatalogoController::class, 'index']);
 Route::get('/catalogo/{libro}', [CatalogoController::class, 'show'])->whereNumber('libro');
 Route::post('/ia/chat', [IAController::class, 'chat'])->middleware('throttle:30,1');
+Route::post('/ia/recomendaciones', [IAController::class, 'recomendaciones'])->middleware('throttle:60,1');
 
 // Rutas protegidas por Sanctum
 Route::middleware('auth:sanctum')->group(function (): void {
@@ -82,6 +83,11 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/predicciones', [IAController::class, 'predicciones']);
             Route::post('/predicciones/generar', [IAController::class, 'generarPredicciones'])
                 ->middleware('throttle:6,1');
+            Route::get('/anomalias', [IAController::class, 'anomalias']);
+            Route::post('/copiloto', [IAController::class, 'copiloto'])
+                ->middleware('throttle:20,1');
+            Route::post('/sugerir-libro', [IAController::class, 'sugerirLibro'])
+                ->middleware('throttle:20,1');
         });
     });
 });

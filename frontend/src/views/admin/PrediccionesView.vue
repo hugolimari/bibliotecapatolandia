@@ -338,14 +338,26 @@ onMounted(() => {
                 <p class="text-xs text-mist">
                   {{ pred.libro?.autor }} · {{ pred.libro?.categoria }}
                 </p>
+                <p v-if="pred.explicacion" class="mt-0.5 text-[0.6875rem] leading-snug text-leather">
+                  {{ pred.explicacion }}
+                </p>
               </td>
               <td class="whitespace-nowrap font-mono text-xs text-espresso">
                 <span class="font-semibold">{{ pred.libro?.stock_venta ?? '—' }} unid.</span>
                 <span class="block text-mist">{{ formatearBs(pred.libro?.precio_venta) }}</span>
+                <span v-if="pred.dias_cobertura !== null && pred.dias_cobertura !== undefined" class="block text-[0.625rem] text-mist">
+                  Cobertura: ~{{ pred.dias_cobertura }} d
+                </span>
               </td>
               <td class="min-w-[11rem]">
                 <div class="flex items-center justify-between font-mono text-xs font-semibold text-espresso">
                   <span>{{ pred.demanda_estimada }} unid.</span>
+                  <span
+                    v-if="pred.rango_bajo !== undefined && pred.rango_alto !== undefined"
+                    class="text-[0.625rem] font-normal text-mist"
+                  >
+                    {{ pred.rango_bajo }}–{{ pred.rango_alto }}
+                  </span>
                 </div>
                 <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-[2px] bg-papel-alt">
                   <div
@@ -368,10 +380,22 @@ onMounted(() => {
               </td>
               <td class="whitespace-nowrap font-mono text-xs">
                 <span
-                  v-if="pred.libro && pred.demanda_estimada > pred.libro.stock_venta"
+                  v-if="pred.riesgo_quiebre === 'sin_rotacion'"
+                  class="rounded-[2px] border border-borde-fuerte bg-papel-alt px-2 py-0.5 font-semibold text-mist"
+                >
+                  Sin rotación
+                </span>
+                <span
+                  v-else-if="pred.riesgo_quiebre === 'critico'"
+                  class="rounded-[2px] border border-alerta-borde bg-alerta-fondo px-2 py-0.5 font-semibold text-alerta"
+                >
+                  Crítico +{{ pred.cantidad_sugerida_compra || (pred.demanda_estimada - (pred.libro?.stock_venta ?? 0)) }}
+                </span>
+                <span
+                  v-else-if="pred.libro && pred.demanda_estimada > pred.libro.stock_venta"
                   class="rounded-[2px] border border-advertencia-borde bg-advertencia-fondo px-2 py-0.5 font-semibold text-advertencia"
                 >
-                  Reponer +{{ pred.demanda_estimada - pred.libro.stock_venta }}
+                  Reponer +{{ pred.cantidad_sugerida_compra || (pred.demanda_estimada - pred.libro.stock_venta) }}
                 </span>
                 <span
                   v-else
