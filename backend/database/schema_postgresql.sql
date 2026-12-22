@@ -183,6 +183,51 @@ CREATE TABLE IF NOT EXISTS predicciones_demanda (
 );
 
 -- -----------------------------------------------------------------------------
+-- 8b. Horarios de Atención Configurables
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS horarios_atencion (
+    id BIGSERIAL PRIMARY KEY,
+    dia_semana SMALLINT NOT NULL UNIQUE,
+    abierto BOOLEAN NOT NULL DEFAULT true,
+    abierto_todo_el_dia BOOLEAN NOT NULL DEFAULT true,
+    hora_apertura TIME(0) NOT NULL DEFAULT '00:00:00',
+    hora_cierre TIME(0) NOT NULL DEFAULT '23:59:59',
+    created_at TIMESTAMPTZ(0),
+    updated_at TIMESTAMPTZ(0),
+    CONSTRAINT chk_horarios_dia_semana CHECK (dia_semana BETWEEN 1 AND 7),
+    CONSTRAINT chk_horarios_rango CHECK (abierto = false OR abierto_todo_el_dia = true OR hora_cierre > hora_apertura)
+);
+
+-- -----------------------------------------------------------------------------
+-- 8c. Préstamos de Lectura en Sala
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS prestamos_sala (
+    id BIGSERIAL PRIMARY KEY,
+    codigo VARCHAR(40) NOT NULL UNIQUE,
+    pase_lectura_id BIGINT NOT NULL REFERENCES pases_lectura(id) ON DELETE RESTRICT,
+    libro_id BIGINT NOT NULL REFERENCES libros(id) ON DELETE RESTRICT,
+    entregado_por BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    recibido_por BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    estado VARCHAR(20) NOT NULL DEFAULT 'prestado',
+    fecha_prestamo TIMESTAMPTZ(0) NOT NULL,
+    fecha_limite_devolucion TIMESTAMPTZ(0) NOT NULL,
+    fecha_devolucion TIMESTAMPTZ(0),
+    observaciones VARCHAR(255),
+    created_at TIMESTAMPTZ(0),
+    updated_at TIMESTAMPTZ(0),
+    CONSTRAINT chk_prestamos_sala_estado CHECK (estado IN ('prestado', 'devuelto'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_prestamos_estado_limite
+    ON prestamos_sala (estado, fecha_limite_devolucion);
+
+CREATE INDEX IF NOT EXISTS idx_prestamos_pase_estado
+    ON prestamos_sala (pase_lectura_id, estado);
+
+CREATE INDEX IF NOT EXISTS idx_prestamos_libro_estado
+    ON prestamos_sala (libro_id, estado);
+
+-- -----------------------------------------------------------------------------
 -- 9. Tablas de Soporte de Laravel / Sanctum
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS personal_access_tokens (
