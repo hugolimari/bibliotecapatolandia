@@ -647,6 +647,13 @@ onBeforeUnmount(() => {
             </select>
           </div>
 
+          <p
+            v-if="formEmision.tipo !== 'mensual'"
+            class="rounded-[2px] border border-borde bg-papel-alt/60 px-3 py-2 text-[0.6875rem] leading-relaxed text-espresso/85"
+          >
+            Válido solo hoy hasta la hora de cierre (<span class="font-mono font-medium">20:30</span> L–V · <span class="font-mono font-medium">19:00</span> sáb). No se guarda para el día siguiente.
+          </p>
+
           <div class="flex items-center justify-between border border-borde bg-papel px-3.5 py-2.5 text-sm">
             <span class="text-xs font-medium text-mist">Tarifa a cobrar</span>
             <span class="font-mono text-lg font-semibold text-midnight">{{ formatearBs(tarifaEstimada) }}</span>
@@ -778,7 +785,7 @@ onBeforeUnmount(() => {
             </div>
             <div class="border border-borde bg-superficie p-3">
               <dt class="font-mono text-[0.625rem] uppercase tracking-wider text-mist">
-                {{ paseActual.tipo === 'mensual' ? 'Fin vigencia' : 'Límite del día' }}
+                {{ paseActual.tipo === 'mensual' ? 'Fin vigencia' : 'Vence al cierre' }}
               </dt>
               <dd class="mt-1 font-mono font-medium text-espresso">
                 {{ formatearFechaHora(paseActual.fecha_fin_vigencia) }}
@@ -917,7 +924,7 @@ onBeforeUnmount(() => {
           >
             <option value="">Todos los tipos</option>
             <option value="por_hora">Por hora</option>
-            <option value="por_dia">Por día</option>
+            <option value="por_dia">Hasta el cierre</option>
             <option value="mensual">Mensual</option>
           </select>
 

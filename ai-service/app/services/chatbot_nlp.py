@@ -349,6 +349,8 @@ INTENT_TRAINING_SAMPLES: list[tuple[str, str]] = [
     ("tarifas de sala de lectura", "tarifas_y_pases"),
     ("cuales son las tarifas", "tarifas_y_pases"),
     ("precio del pase diario", "tarifas_y_pases"),
+    ("precio del pase hasta el cierre", "tarifas_y_pases"),
+    ("cuanto cuesta el pase hasta el cierre", "tarifas_y_pases"),
     ("cuanto vale la suscripcion mensual", "tarifas_y_pases"),
     ("cuanto cuesta entrar a la sala de lectura", "tarifas_y_pases"),
     ("como funciona el pase por hora", "tarifas_y_pases"),

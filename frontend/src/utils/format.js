@@ -74,7 +74,7 @@ export function formatearHora(iso) {
 }
 
 /**
- * Describe la fecha límite de vigencia de un pase (ej. "hoy hasta 11:59 p. m.").
+ * Describe la fecha límite de vigencia de un pase (ej. "hoy hasta 8:30 p. m.").
  *
  * @param {string | null | undefined} iso
  * @param {number} [referenciaMs]
@@ -218,19 +218,19 @@ export function etiquetaMetodoPago(metodo) {
 export const TARIFAS_SALA = {
   por_hora: {
     label: 'Por hora',
-    precio: '10.00',
-    descripcion: 'Acceso inmediato a sala y consulta de ejemplares',
-    detalleCorto: 'Pausable · usar el mismo día',
+    precio: '5.00',
+    descripcion: 'Acceso inmediato a sala y consulta de ejemplares hasta la hora de cierre de hoy',
+    detalleCorto: 'Pausable · vence al cierre',
   },
   por_dia: {
-    label: 'Por día',
-    precio: '35.00',
-    descripcion: 'Jornada completa sin límite de títulos en sala',
-    detalleCorto: 'Vigente hasta el cierre de jornada',
+    label: 'Hasta el cierre',
+    precio: '15.00',
+    descripcion: 'Acceso desde la compra hasta la hora de cierre del mismo día. No se guarda para el día siguiente.',
+    detalleCorto: 'Solo hoy · vence al cierre',
   },
   mensual: {
     label: 'Mensual',
-    precio: '200.00',
+    precio: '100.00',
     descripcion: 'Acceso ilimitado, prioridad en novedades y eventos',
     detalleCorto: '30 días continuos de acceso',
   },

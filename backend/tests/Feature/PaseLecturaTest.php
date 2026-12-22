@@ -70,7 +70,7 @@ class PaseLecturaTest extends TestCase
                 ->assertJsonValidationErrors(['minutos_totales']);
         }
 
-        // Pase por_hora (120 minutos -> 2 horas cobradas = 20.00 Bs), ignorando tarifa cliente
+        // Pase por_hora (120 minutos -> 2 horas cobradas = 10.00 Bs), ignorando tarifa cliente
         $paseHora = $this->postJson('/api/pases', [
             'tipo' => 'por_hora',
             'minutos_totales' => 120,
@@ -81,7 +81,7 @@ class PaseLecturaTest extends TestCase
 
         $paseHora->assertCreated()
             ->assertJsonPath('tipo', 'por_hora')
-            ->assertJsonPath('tarifa', '20.00')
+            ->assertJsonPath('tarifa', '10.00')
             ->assertJsonPath('estado', 'emitido')
             ->assertJsonPath('minutos_totales', 120)
             ->assertJsonPath('minutos_consumidos', 0)
@@ -91,42 +91,44 @@ class PaseLecturaTest extends TestCase
         $this->assertStringStartsWith('PL-', $codigoHora);
 
         $paseHoraDb = PaseLectura::where('codigo', $codigoHora)->firstOrFail();
-        $this->assertSame('2026-12-08 23:59:59', $paseHoraDb->fecha_fin_vigencia->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-08 20:30:00', $paseHoraDb->fecha_fin_vigencia->format('Y-m-d H:i:s'));
 
         $movHora = MovimientoCaja::where('origen_tipo', 'pase_lectura')
             ->where('origen_id', $paseHoraDb->id)
             ->firstOrFail();
         $this->assertSame($cajaId, $movHora->caja_id);
         $this->assertSame('ingreso', $movHora->tipo_movimiento);
-        $this->assertSame('20.00', $movHora->monto);
+        $this->assertSame('10.00', $movHora->monto);
         $this->assertSame('qr', $movHora->metodo_pago);
 
-        // Pase por_dia = 35.00 Bs, corte 23:59:59 mismo día, metodo_pago por defecto efectivo
+        // Pase por_dia (Hasta el cierre) = 15.00 Bs, desde compra hasta cierre 20:30:00 L-V, metodo_pago por defecto efectivo
         $paseDia = $this->postJson('/api/pases', [
             'tipo' => 'por_dia',
             'nombre_visitante' => 'Visitante Día',
             'tarifa' => 5.00,
         ])->assertCreated()
-            ->assertJsonPath('tarifa', '35.00')
+            ->assertJsonPath('tarifa', '15.00')
             ->assertJsonPath('estado', 'emitido')
             ->assertJsonPath('minutos_totales', null);
 
         $paseDiaDb = PaseLectura::findOrFail($paseDia->json('id'));
-        $this->assertSame('2026-12-08 23:59:59', $paseDiaDb->fecha_fin_vigencia->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-08 10:15:00', $paseDiaDb->fecha_inicio_vigencia->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-08 20:30:00', $paseDiaDb->fecha_fin_vigencia->format('Y-m-d H:i:s'));
 
         $movDia = MovimientoCaja::where('origen_tipo', 'pase_lectura')
             ->where('origen_id', $paseDiaDb->id)
             ->firstOrFail();
         $this->assertSame('efectivo', $movDia->metodo_pago);
-        $this->assertSame('35.00', $movDia->monto);
+        $this->assertSame('15.00', $movDia->monto);
+        $this->assertStringContainsString('hasta el cierre', $movDia->descripcion);
 
-        // Pase mensual = 200.00 Bs, vigencia +30 días desde emisión
+        // Pase mensual = 100.00 Bs, vigencia +30 días desde emisión
         $paseMensual = $this->postJson('/api/pases', [
             'tipo' => 'mensual',
             'usuario_id' => $lector->id,
             'tarifa' => 1.00,
         ])->assertCreated()
-            ->assertJsonPath('tarifa', '200.00')
+            ->assertJsonPath('tarifa', '100.00')
             ->assertJsonPath('estado', 'emitido')
             ->assertJsonPath('usuario_id', $lector->id);
 
@@ -210,9 +212,9 @@ class PaseLecturaTest extends TestCase
             ->assertJsonPath('pase.estado', 'expirado');
     }
 
-    public function test_pase_emitido_expira_tras_corte_23_59_59_con_evaluacion_perezosa(): void
+    public function test_pase_emitido_expira_al_cierre_del_dia_y_no_pasa_al_siguiente(): void
     {
-        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-08 16:00:00'));
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-08 16:00:00')); // Martes -> cierre 20:30
 
         $cajero = User::factory()->cajero()->create();
         Sanctum::actingAs($cajero);
@@ -230,14 +232,14 @@ class PaseLecturaTest extends TestCase
             'nombre_visitante' => 'Tardío Dos',
         ])->assertCreated()->json('codigo');
 
-        // A las 23:59:59 exactas sigue dentro de vigencia
-        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-08 23:59:59'));
+        // A las 20:30:00 exactas sigue dentro de vigencia
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-08 20:30:00'));
         $this->getJson("/api/pases/{$codigoHora}")
             ->assertOk()
             ->assertJsonPath('estado', 'emitido');
 
-        // A las 00:00:01 del día siguiente ambos transicionan perezosamente a expirado
-        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-09 00:00:01'));
+        // A las 20:30:01 del mismo día ambos transicionan perezosamente a expirado
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-08 20:30:01'));
 
         $this->getJson("/api/pases/{$codigoHora}")
             ->assertOk()
@@ -252,6 +254,57 @@ class PaseLecturaTest extends TestCase
             ->assertOk()
             ->assertJsonPath('permitido', false)
             ->assertJsonPath('pase.estado', 'expirado');
+    }
+
+    public function test_corte_de_sabado_es_19_00_y_rechaza_emision_sin_tiempo_o_tras_cierre(): void
+    {
+        $cajero = User::factory()->cajero()->create();
+        Sanctum::actingAs($cajero);
+        $this->postJson('/api/cajas/abrir', ['monto_inicial' => 50, 'observacion_apertura' => 'Apertura de prueba'])->assertCreated();
+
+        // Sábado 2026-12-12 a las 17:30 -> cierre 19:00 (quedan 90 min)
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-12 17:30:00'));
+
+        $paseSabado = $this->postJson('/api/pases', [
+            'tipo' => 'por_dia',
+            'nombre_visitante' => 'Lector Sábado',
+        ])->assertCreated();
+
+        $paseSabadoDb = PaseLectura::findOrFail($paseSabado->json('id'));
+        $this->assertSame('2026-12-12 19:00:00', $paseSabadoDb->fecha_fin_vigencia->format('Y-m-d H:i:s'));
+
+        // Con 90 min restantes permite 60 min pero rechaza 120 min
+        $this->postJson('/api/pases', [
+            'tipo' => 'por_hora',
+            'minutos_totales' => 120,
+            'nombre_visitante' => 'Lector Sin Tiempo',
+        ])->assertUnprocessable();
+
+        $this->postJson('/api/pases', [
+            'tipo' => 'por_hora',
+            'minutos_totales' => 60,
+            'nombre_visitante' => 'Lector Una Hora',
+        ])->assertCreated();
+
+        // Tras el cierre (19:00:00+) rechaza por_dia y por_hora, pero permite mensual
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-12 19:05:00'));
+
+        $this->postJson('/api/pases', [
+            'tipo' => 'por_dia',
+            'nombre_visitante' => 'Después de cierre',
+        ])->assertUnprocessable();
+
+        $this->postJson('/api/pases', [
+            'tipo' => 'por_hora',
+            'minutos_totales' => 60,
+            'nombre_visitante' => 'Después de cierre',
+        ])->assertUnprocessable();
+
+        $this->postJson('/api/pases', [
+            'tipo' => 'mensual',
+            'nombre_visitante' => 'Socio Nocturno',
+        ])->assertCreated()
+            ->assertJsonPath('tarifa', '100.00');
     }
 
     public function test_listado_de_pases_sincroniza_expiracion_perezosa(): void

@@ -150,7 +150,7 @@ watch(
             <span>Modalidades de acceso</span>
           </p>
           <p class="mt-2 max-w-prose">
-            Los ejemplares para compra directa se adquieren en recepción. Los ejemplares reservados para sala de lectura se consultan con un pase por hora ({{ formatearBs(TARIFAS_SALA.por_hora.precio) }}), por día ({{ formatearBs(TARIFAS_SALA.por_dia.precio) }}) o mensual ({{ formatearBs(TARIFAS_SALA.mensual.precio) }}).
+            Los ejemplares para compra directa se adquieren en recepción. Los ejemplares reservados para sala de lectura se consultan con un pase por hora ({{ formatearBs(TARIFAS_SALA.por_hora.precio) }}), hasta el cierre ({{ formatearBs(TARIFAS_SALA.por_dia.precio) }}) o mensual ({{ formatearBs(TARIFAS_SALA.mensual.precio) }}).
           </p>
         </div>
 

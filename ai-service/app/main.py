@@ -44,6 +44,8 @@ class TarifasPayload(BaseModel):
     por_hora: float | str | None = None
     por_dia: float | str | None = None
     mensual: float | str | None = None
+    hora_cierre_semana: str | None = None
+    hora_cierre_sabado: str | None = None
 
     model_config = ConfigDict(extra="ignore")
 

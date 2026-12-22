@@ -105,6 +105,13 @@ class PaseLecturaService
                 'ultima_entrada_at' => null,
             ]);
 
+            $etiquetaTipo = match ($tipo) {
+                'por_hora' => 'por hora',
+                'por_dia' => 'hasta el cierre',
+                'mensual' => 'mensual',
+                default => $tipo,
+            };
+
             MovimientoCaja::create([
                 'caja_id' => $caja->id,
                 'tipo_movimiento' => 'ingreso',
@@ -112,7 +119,7 @@ class PaseLecturaService
                 'origen_id' => $pase->id,
                 'monto' => $tarifaYVentana['tarifa'],
                 'metodo_pago' => $metodoPago,
-                'descripcion' => "Pase lectura {$codigo} ({$tipo})",
+                'descripcion' => "Pase lectura {$codigo} ({$etiquetaTipo})",
                 'created_at' => $ahora,
             ]);
 
@@ -347,34 +354,69 @@ class PaseLecturaService
      */
     private function resolverTarifaYVigencia(string $tipo, int|string|null $minutosSolicitados, CarbonImmutable $ahora): array
     {
-        $corte = (string) config('tarifas.corte_activacion', '23:59:59');
+        if ($tipo === 'mensual') {
+            return [
+                'tarifa' => bcadd((string) config('tarifas.mensual', '100.00'), '0', 2),
+                'minutos_totales' => null,
+                'fecha_inicio_vigencia' => $ahora,
+                'fecha_fin_vigencia' => $ahora->addDays((int) config('tarifas.dias_mensual', 30)),
+            ];
+        }
+
+        $horaCierre = $this->resolverHoraCierre($ahora);
+        $finVigencia = $ahora->setTimeFromTimeString($horaCierre);
+        $horaCierreCorta = substr($horaCierre, 0, 5);
+
+        if ($ahora->greaterThanOrEqualTo($finVigencia)) {
+            throw new HttpResponseException(response()->json([
+                'message' => "La sala de lectura ya cerró hoy ({$horaCierreCorta}). Este pase solo vale hasta el cierre del mismo día y no se guarda para mañana.",
+            ], Response::HTTP_UNPROCESSABLE_ENTITY));
+        }
 
         return match ($tipo) {
-            'por_hora' => (function () use ($minutosSolicitados, $ahora, $corte): array {
+            'por_hora' => (function () use ($minutosSolicitados, $ahora, $finVigencia, $horaCierreCorta): array {
                 $minutos = (int) $minutosSolicitados;
+                $minutosRestantes = max(0, (int) floor(($finVigencia->getTimestamp() - $ahora->getTimestamp()) / 60));
+
+                if ($minutosRestantes < $minutos) {
+                    throw new HttpResponseException(response()->json([
+                        'message' => "Solo quedan {$minutosRestantes} min antes del cierre de hoy ({$horaCierreCorta}). Elige una duración menor o un pase hasta el cierre; el tiempo no se traslada al día siguiente.",
+                    ], Response::HTTP_UNPROCESSABLE_ENTITY));
+                }
+
                 $horasCobradas = (int) ceil($minutos / 60);
-                $tarifaHora = bcadd((string) config('tarifas.por_hora', '10.00'), '0', 2);
+                $tarifaHora = bcadd((string) config('tarifas.por_hora', '5.00'), '0', 2);
 
                 return [
                     'tarifa' => bcmul($tarifaHora, (string) $horasCobradas, 2),
                     'minutos_totales' => $minutos,
                     'fecha_inicio_vigencia' => null,
-                    'fecha_fin_vigencia' => $ahora->setTimeFromTimeString($corte),
+                    'fecha_fin_vigencia' => $finVigencia,
                 ];
             })(),
             'por_dia' => [
-                'tarifa' => bcadd((string) config('tarifas.por_dia', '35.00'), '0', 2),
-                'minutos_totales' => null,
-                'fecha_inicio_vigencia' => null,
-                'fecha_fin_vigencia' => $ahora->setTimeFromTimeString($corte),
-            ],
-            'mensual' => [
-                'tarifa' => bcadd((string) config('tarifas.mensual', '200.00'), '0', 2),
+                'tarifa' => bcadd((string) config('tarifas.por_dia', '15.00'), '0', 2),
                 'minutos_totales' => null,
                 'fecha_inicio_vigencia' => $ahora,
-                'fecha_fin_vigencia' => $ahora->addDays((int) config('tarifas.dias_mensual', 30)),
+                'fecha_fin_vigencia' => $finVigencia,
             ],
         };
+    }
+
+    /**
+     * Determina la hora de cierre de la sala de lectura según el día de la semana.
+     */
+    private function resolverHoraCierre(CarbonImmutable $fecha): string
+    {
+        if ($fecha->isSaturday()) {
+            return (string) config('tarifas.hora_cierre_sabado', '19:00:00');
+        }
+
+        if ($fecha->isSunday()) {
+            return (string) config('tarifas.hora_cierre_domingo', '19:00:00');
+        }
+
+        return (string) config('tarifas.hora_cierre_semana', '20:30:00');
     }
 
     private function generarCodigoUnico(): string

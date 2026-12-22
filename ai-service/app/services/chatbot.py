@@ -80,15 +80,24 @@ def _serialize_book(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _format_hora_corta(hora: Any, fallback: str) -> str:
+    texto = str(hora or fallback).strip()
+    return texto[:5] if len(texto) >= 5 else fallback[:5]
+
+
 def _resolve_tarifas(tarifas_input: dict[str, Any] | None) -> dict[str, str]:
     por_hora = tarifas_input.get("por_hora") if tarifas_input else None
     por_dia = tarifas_input.get("por_dia") if tarifas_input else None
     mensual = tarifas_input.get("mensual") if tarifas_input else None
+    cierre_semana = tarifas_input.get("hora_cierre_semana") if tarifas_input else None
+    cierre_sabado = tarifas_input.get("hora_cierre_sabado") if tarifas_input else None
 
     return {
         "por_hora": _format_money(por_hora if por_hora is not None else settings.tarifa_por_hora),
         "por_dia": _format_money(por_dia if por_dia is not None else settings.tarifa_por_dia),
         "mensual": _format_money(mensual if mensual is not None else settings.tarifa_mensual),
+        "cierre_semana": _format_hora_corta(cierre_semana, settings.hora_cierre_semana),
+        "cierre_sabado": _format_hora_corta(cierre_sabado, settings.hora_cierre_sabado),
     }
 
 
@@ -529,11 +538,13 @@ def _search_catalog_detailed(
 def _format_tarifas_short(tarifas: dict[str, str]) -> str:
     return (
         f"Tarifas de sala de lectura: pase por hora {tarifas['por_hora']} Bs, "
-        f"pase por día {tarifas['por_dia']} Bs y suscripción mensual {tarifas['mensual']} Bs."
+        f"pase hasta el cierre {tarifas['por_dia']} Bs y suscripción mensual {tarifas['mensual']} Bs."
     )
 
 
 def _format_tarifas_detailed(tarifas: dict[str, str], filters: ChatFilters) -> str:
+    cierre_semana = tarifas.get("cierre_semana", "20:30")
+    cierre_sabado = tarifas.get("cierre_sabado", "19:00")
     partes: list[str] = []
 
     if filters.horas_solicitadas is not None:
@@ -546,18 +557,18 @@ def _format_tarifas_detailed(tarifas: dict[str, str], filters: ChatFilters) -> s
         )
         if total >= _to_decimal(tarifas["por_dia"]):
             partes.append(
-                f"Consejo: el pase por día cuesta {tarifas['por_dia']} Bs y te da acceso hasta las 23:59, "
-                "por lo que te conviene más si planeas quedarte varias horas."
+                f"Consejo: el pase hasta el cierre cuesta {tarifas['por_dia']} Bs y te da acceso desde la compra "
+                f"hasta el cierre de hoy ({cierre_semana} L–V / {cierre_sabado} sáb), por lo que te conviene más si planeas quedarte varias horas."
             )
     else:
         partes.append("Tarifas vigentes de la sala de lectura:")
         partes.append(f"- Pase por hora: {tarifas['por_hora']} Bs por cada hora contratada.")
-        partes.append(f"- Pase por día: {tarifas['por_dia']} Bs (acceso durante todo el día).")
+        partes.append(f"- Pase hasta el cierre: {tarifas['por_dia']} Bs (acceso desde la compra hasta el cierre del mismo día).")
         partes.append(f"- Suscripción mensual: {tarifas['mensual']} Bs (vigente durante 30 días).")
 
     partes.append(
-        "\nCondiciones de uso: los pases por hora permiten pausar el tiempo en salidas temporales y vencen a las 23:59 del día de emisión; "
-        "el pase diario también vence a las 23:59 y el mensual dura 30 días corridos desde su emisión."
+        f"\nCondiciones de uso: los pases por hora permiten pausar el tiempo en salidas temporales y vencen a la hora de cierre de hoy ({cierre_semana} L–V / {cierre_sabado} sáb); "
+        f"el pase hasta el cierre también termina a esa hora y no se guarda para el día siguiente. El mensual dura 30 días corridos desde su emisión."
     )
     return "\n".join(partes)
 
@@ -1060,9 +1071,9 @@ def _build_system_prompt(
         "No procesas pagos, no realizas reservas en línea, no accedes a cuentas personales ni respondes temas ajenos a Biblioteca Patolandia.\n\n"
         f"{' | '.join(contexto_partes)}\n\n"
         f"Tarifas oficiales de sala de lectura (en Bs):\n"
-        f"- Pase por hora: {tarifas['por_hora']} Bs\n"
-        f"- Pase por día: {tarifas['por_dia']} Bs\n"
-        f"- Suscripción mensual: {tarifas['mensual']} Bs\n\n"
+        f"- Pase por hora: {tarifas['por_hora']} Bs (vence al cierre del mismo día)\n"
+        f"- Pase hasta el cierre: {tarifas['por_dia']} Bs (solo desde la compra hasta el cierre: {tarifas.get('cierre_semana', '20:30')} L–V / {tarifas.get('cierre_sabado', '19:00')} sáb, no se guarda para el día siguiente)\n"
+        f"- Suscripción mensual: {tarifas['mensual']} Bs (30 días corridos)\n\n"
         f"Catálogo consultado en tiempo real:\n{catalogo_lineas}"
         f"{referencia_bloque}"
     )
@@ -1228,7 +1239,7 @@ def answer_chat(
             "- Buscar por tema, autor o ISBN (ej. \"libros de programación\", \"Gabriel García Márquez\").\n"
             "- Filtrar por presupuesto o disponibilidad (ej. \"novelas de menos de 100 Bs en sala\").\n"
             "- Recomendar los más vendidos o libros parecidos a uno que te haya gustado.\n"
-            "- Informar tarifas y reglas de los pases de sala (por hora, diario y mensual).\n"
+            "- Informar tarifas y reglas de los pases de sala (por hora, hasta el cierre y mensual).\n"
             "- Responder preguntas de seguimiento como \"¿cuál es el más barato?\" o \"háblame del primero\"."
         )
         sugerencias = _build_dynamic_suggestions("ayuda", [], filters)

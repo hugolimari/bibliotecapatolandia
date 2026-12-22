@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  TARIFAS_SALA,
   aCentavos,
   calcularTiempoPase,
   deCentavos,
+  etiquetaTipoPase,
   formatearBs,
   formatearCuentaRegresiva,
   formatearPeriodoMes,
@@ -38,7 +40,7 @@ test('calcularTiempoPase calcula consumo en vivo, poco tiempo y agotado', () => 
     minutos_totales: 60,
     minutos_consumidos: 10,
     ultima_entrada_at: new Date(base).toISOString(),
-    fecha_fin_vigencia: '2026-12-17T23:59:59-04:00',
+    fecha_fin_vigencia: '2026-12-17T20:30:00-04:00',
   }
 
   // 15 minutos después: 25 consumidos, 35 restantes, sin alerta
@@ -63,9 +65,13 @@ test('calcularTiempoPase calcula consumo en vivo, poco tiempo y agotado', () => 
   assert.equal(agotado.pocoTiempo, false)
   assert.equal(agotado.agotado, true)
 
-  // Emitido o por día
+  // Emitido o hasta el cierre
   const emitido = calcularTiempoPase({ ...paseBase, estado: 'emitido', minutos_consumidos: 0 }, base + 20 * 60_000)
   assert.equal(emitido.consumidosMin, 0)
   assert.equal(emitido.pocoTiempo, false)
   assert.equal(calcularTiempoPase({ tipo: 'por_dia', estado: 'activo' }, base), null)
+  assert.equal(etiquetaTipoPase('por_dia'), 'Hasta el cierre')
+  assert.equal(TARIFAS_SALA.por_hora.precio, '5.00')
+  assert.equal(TARIFAS_SALA.por_dia.precio, '15.00')
+  assert.equal(TARIFAS_SALA.mensual.precio, '100.00')
 })

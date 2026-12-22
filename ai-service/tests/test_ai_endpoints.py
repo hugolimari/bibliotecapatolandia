@@ -92,7 +92,7 @@ def test_chat_deterministic_fallback_without_api_key(monkeypatch: pytest.MonkeyP
         "/chat",
         json={
             "mensaje": "¿Tienen libros de programación y cuánto cuesta el pase por hora?",
-            "tarifas": {"por_hora": "10.00", "por_dia": "35.00", "mensual": "200.00"},
+            "tarifas": {"por_hora": "5.00", "por_dia": "15.00", "mensual": "100.00"},
         },
     )
     assert response.status_code == 200
@@ -100,9 +100,9 @@ def test_chat_deterministic_fallback_without_api_key(monkeypatch: pytest.MonkeyP
 
     assert "Código Limpio (Clean Code)" in body["respuesta"]
     assert "185.00 Bs" in body["respuesta"]
-    assert "10.00 Bs" in body["respuesta"]
-    assert "35.00 Bs" in body["respuesta"]
-    assert "200.00 Bs" in body["respuesta"]
+    assert "5.00 Bs" in body["respuesta"]
+    assert "15.00 Bs" in body["respuesta"]
+    assert "100.00 Bs" in body["respuesta"]
 
     assert len(body["libros_recomendados"]) == 1
     assert body["libros_recomendados"][0] == {

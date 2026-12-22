@@ -119,22 +119,26 @@ def test_chat_tarifas_y_calculo_horas_sin_mezclar_libros(monkeypatch: pytest.Mon
 
     monkeypatch.setattr("app.services.chatbot.fetch_all_dicts", fail_if_called)
 
-    tarifas = {"por_hora": "10.00", "por_dia": "35.00", "mensual": "200.00"}
+    tarifas = {"por_hora": "5.00", "por_dia": "15.00", "mensual": "100.00"}
 
     res = client.post("/chat", json={"mensaje": "Tarifas de sala de lectura", "tarifas": tarifas})
     assert res.status_code == 200
     body = res.json()
-    assert "10.00 Bs" in body["respuesta"]
-    assert "35.00 Bs" in body["respuesta"]
-    assert "200.00 Bs" in body["respuesta"]
+    assert "5.00 Bs" in body["respuesta"]
+    assert "15.00 Bs" in body["respuesta"]
+    assert "100.00 Bs" in body["respuesta"]
+    assert "hasta el cierre" in body["respuesta"].lower()
+    assert "20:30" in body["respuesta"]
+    assert "no se guarda para el día siguiente" in body["respuesta"].lower()
     assert "pausar" in body["respuesta"].lower()
     assert body["libros_recomendados"] == []
 
     res_horas = client.post("/chat", json={"mensaje": "¿Cuánto cuestan 4 horas en sala?", "tarifas": tarifas})
     assert res_horas.status_code == 200
     body_horas = res_horas.json()
-    assert "40.00 Bs" in body_horas["respuesta"]
-    assert "35.00 Bs" in body_horas["respuesta"]
+    assert "20.00 Bs" in body_horas["respuesta"]
+    assert "15.00 Bs" in body_horas["respuesta"]
+    assert "hasta el cierre" in body_horas["respuesta"].lower()
     assert body_horas["libros_recomendados"] == []
 
 

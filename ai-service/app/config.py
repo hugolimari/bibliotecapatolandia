@@ -13,9 +13,11 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_model: str = "gemini-2.0-flash"
     llm_timeout_seconds: float = Field(default=8.0, gt=0.0, le=8.0)
-    tarifa_por_hora: Decimal = Decimal("10.00")
-    tarifa_por_dia: Decimal = Decimal("35.00")
-    tarifa_mensual: Decimal = Decimal("200.00")
+    tarifa_por_hora: Decimal = Decimal("5.00")
+    tarifa_por_dia: Decimal = Decimal("15.00")
+    tarifa_mensual: Decimal = Decimal("100.00")
+    hora_cierre_semana: str = "20:30:00"
+    hora_cierre_sabado: str = "19:00:00"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

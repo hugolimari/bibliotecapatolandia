@@ -590,6 +590,10 @@ function irASeccion(selector) {
             </div>
           </article>
         </div>
+        <div class="mt-5 flex flex-wrap items-center justify-between gap-2 font-mono text-[0.6875rem] text-superficie/65">
+          <span>Los pases por hora y hasta el cierre terminan al cierre del mismo día y no se acumulan para el día siguiente.</span>
+          <span class="text-parchment/85">Cierre: L–V 20:30 · Sáb 19:00</span>
+        </div>
       </div>
     </section>
 
@@ -1018,7 +1022,7 @@ function irASeccion(selector) {
           <div class="border border-borde bg-papel p-4 text-xs leading-relaxed text-espresso/80">
             <p class="font-semibold text-espresso">Cómo adquirir o consultar este título</p>
             <p class="mt-1">
-              Los ejemplares para compra directa están disponibles en el mostrador de librería. Los ejemplares de sala pueden consultarse con un pase por hora ({{ formatearBs(TARIFAS_SALA.por_hora.precio) }}), por día ({{ formatearBs(TARIFAS_SALA.por_dia.precio) }}) o mensual ({{ formatearBs(TARIFAS_SALA.mensual.precio) }}).
+              Los ejemplares para compra directa están disponibles en el mostrador de librería. Los ejemplares de sala pueden consultarse con un pase por hora ({{ formatearBs(TARIFAS_SALA.por_hora.precio) }}), hasta el cierre ({{ formatearBs(TARIFAS_SALA.por_dia.precio) }}) o mensual ({{ formatearBs(TARIFAS_SALA.mensual.precio) }}).
             </p>
           </div>
         </div>
