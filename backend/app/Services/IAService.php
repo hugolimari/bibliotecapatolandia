@@ -212,6 +212,7 @@ class IAService
         $payload = [
             'mensaje' => $mensaje,
             'tarifas' => config('tarifas'),
+            'horarios' => app(HorarioAtencionService::class)->paraApi(),
         ];
 
         if ($contexto !== null && $contexto !== []) {

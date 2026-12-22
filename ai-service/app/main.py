@@ -70,11 +70,23 @@ class ChatContextPayload(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+class HorarioDiaPayload(BaseModel):
+    dia_semana: int = Field(ge=1, le=7)
+    nombre_dia: str | None = None
+    abierto: bool = True
+    abierto_todo_el_dia: bool = False
+    hora_apertura: str = "08:30"
+    hora_cierre: str = "20:30"
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class ChatRequest(BaseModel):
     mensaje: str = Field(min_length=1, max_length=1000)
     tarifas: TarifasPayload | None = None
     contexto: ChatContextPayload | None = None
     historial: list[HistorialTurnoPayload] = Field(default_factory=list, max_length=8)
+    horarios: list[HorarioDiaPayload] = Field(default_factory=list, max_length=7)
 
 
 class RecomendacionesRequest(BaseModel):
@@ -151,7 +163,8 @@ def chat(payload: ChatRequest) -> dict[str, Any]:
     tarifas_dict = payload.tarifas.model_dump() if payload.tarifas else None
     contexto_dict = payload.contexto.model_dump() if payload.contexto else None
     historial_list = [h.model_dump() for h in payload.historial] if payload.historial else None
-    return answer_chat(payload.mensaje.strip(), tarifas_dict, contexto_dict, historial_list)
+    horarios_list = [h.model_dump() for h in payload.horarios] if payload.horarios else None
+    return answer_chat(payload.mensaje.strip(), tarifas_dict, contexto_dict, historial_list, horarios_list)
 
 
 @app.post(

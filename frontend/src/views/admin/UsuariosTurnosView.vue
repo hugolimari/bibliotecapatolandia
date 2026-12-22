@@ -5,6 +5,7 @@ import {
   AlertCircle,
   CalendarClock,
   CheckCircle2,
+  Clock,
   Pencil,
   Plus,
   Printer,
@@ -14,6 +15,7 @@ import {
   X,
 } from 'lucide-vue-next'
 import CodigoBarrasSvg from '../../components/CodigoBarrasSvg.vue'
+import HorarioNegocioPanel from '../../components/HorarioNegocioPanel.vue'
 import api, { extraerMensajeError } from '../../services/api'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
 import { etiquetaRol, fechaHoyLocal, formatearFecha, normalizarHoraHM } from '../../utils/format'
@@ -42,11 +44,15 @@ watch(
   },
 )
 
-const TABS_PERSONAL = ['usuarios', 'turnos']
+const TABS_PERSONAL = ['usuarios', 'turnos', 'horarios']
 
 function cambiarTab(tab) {
   tabActiva.value = tab
-  router.replace(tab === 'turnos' ? '/admin/turnos' : '/admin/usuarios')
+  if (tab === 'turnos') {
+    router.replace('/admin/turnos')
+  } else if (tab === 'usuarios') {
+    router.replace('/admin/usuarios')
+  }
 }
 
 function manejarTecladoTabs(event) {
@@ -419,6 +425,20 @@ onMounted(async () => {
           <CalendarClock class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
           <span>Turnos</span>
         </button>
+        <button
+          id="tab-personal-horarios"
+          type="button"
+          role="tab"
+          :tabindex="tabActiva === 'horarios' ? 0 : -1"
+          :aria-selected="tabActiva === 'horarios'"
+          aria-controls="panel-personal-horarios"
+          class="inline-flex items-center gap-1.5 rounded-[2px] px-3.5 py-1.5 text-xs font-semibold transition-colors"
+          :class="tabActiva === 'horarios' ? 'bg-midnight text-superficie' : 'text-mist hover:bg-papel-alt hover:text-espresso'"
+          @click="cambiarTab('horarios')"
+        >
+          <Clock class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+          <span>Horario del negocio</span>
+        </button>
       </div>
     </header>
 
@@ -431,6 +451,9 @@ onMounted(async () => {
       <CheckCircle2 class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
       <span>{{ mensajeExito }}</span>
     </div>
+
+    <!-- TAB HORARIO DEL NEGOCIO -->
+    <HorarioNegocioPanel v-if="tabActiva === 'horarios'" />
 
     <!-- TAB USUARIOS -->
     <section

@@ -19,12 +19,14 @@ import { useBarcodeScanner } from '../../composables/useBarcodeScanner'
 import api from '../../services/api'
 import { useAuthStore } from '../../stores/authStore'
 import { useCatalogoStore } from '../../stores/catalogoStore'
+import { useHorariosStore } from '../../stores/horariosStore'
 import { coincideIsbn, emitirTonoLector } from '../../utils/codigosBarra'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
 import { TARIFAS_SALA, estiloPortadaCategoria, formatearBs } from '../../utils/format'
 
 const authStore = useAuthStore()
 const catalogoStore = useCatalogoStore()
+const horariosStore = useHorariosStore()
 
 const librosDestacados = ref([])
 const indiceDestacado = ref(0)
@@ -592,7 +594,7 @@ function irASeccion(selector) {
         </div>
         <div class="mt-5 flex flex-wrap items-center justify-between gap-2 font-mono text-[0.6875rem] text-superficie/65">
           <span>Los pases por hora y hasta el cierre terminan al cierre del mismo día y no se acumulan para el día siguiente.</span>
-          <span class="text-parchment/85">Cierre: L–V 20:30 · Sáb 19:00</span>
+          <span class="text-parchment/85">{{ horariosStore.textoResumenCorto }}</span>
         </div>
       </div>
     </section>

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CajaController;
 use App\Http\Controllers\Api\CatalogoController;
+use App\Http\Controllers\Api\HorarioAtencionController;
 use App\Http\Controllers\Api\IAController;
 use App\Http\Controllers\Api\LibroController;
 use App\Http\Controllers\Api\PaseLecturaController;
@@ -21,6 +22,7 @@ Route::prefix('auth')->group(function (): void {
 // Catálogo público de libros y chatbot recomendador
 Route::get('/catalogo', [CatalogoController::class, 'index']);
 Route::get('/catalogo/{libro}', [CatalogoController::class, 'show'])->whereNumber('libro');
+Route::get('/horarios', [HorarioAtencionController::class, 'index']);
 Route::post('/ia/chat', [IAController::class, 'chat'])->middleware('throttle:30,1');
 Route::post('/ia/recomendaciones', [IAController::class, 'recomendaciones'])->middleware('throttle:60,1');
 
@@ -65,6 +67,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::middleware('rol:gerente')->group(function (): void {
         Route::apiResource('usuarios', UsuarioController::class)->whereNumber('usuario');
         Route::apiResource('turnos', TurnoController::class)->whereNumber('turno');
+        Route::put('/horarios', [HorarioAtencionController::class, 'update']);
         Route::get('/libros/buscar-portada', [LibroController::class, 'buscarPortada'])
             ->middleware('throttle:20,1');
         Route::get('/libros/buscar-ficha', [LibroController::class, 'buscarFicha'])

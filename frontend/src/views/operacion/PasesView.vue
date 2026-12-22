@@ -21,6 +21,7 @@ import IndicadorLector from '../../components/IndicadorLector.vue'
 import { useBarcodeScanner } from '../../composables/useBarcodeScanner'
 import { useAuthStore } from '../../stores/authStore'
 import { useCajaStore } from '../../stores/cajaStore'
+import { useHorariosStore } from '../../stores/horariosStore'
 import api, { extraerMensajeError } from '../../services/api'
 import { emitirTonoLector, normalizarPrefijoLayout } from '../../utils/codigosBarra'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../../utils/dialog'
@@ -48,6 +49,7 @@ import {
 
 const authStore = useAuthStore()
 const cajaStore = useCajaStore()
+const horariosStore = useHorariosStore()
 
 const pases = ref([])
 const cargandoPases = ref(false)
@@ -434,6 +436,7 @@ onMounted(() => {
     cajaStore.cargarCajaActual()
   }
   cargarPases()
+  horariosStore.cargarHorarios()
   relojTimer = setInterval(() => {
     if (hayPasesPorHoraActivos.value) {
       ahoraMs.value = Date.now()
@@ -651,7 +654,7 @@ onBeforeUnmount(() => {
             v-if="formEmision.tipo !== 'mensual'"
             class="rounded-[2px] border border-borde bg-papel-alt/60 px-3 py-2 text-[0.6875rem] leading-relaxed text-espresso/85"
           >
-            Válido solo hoy hasta la hora de cierre (<span class="font-mono font-medium">20:30</span> L–V · <span class="font-mono font-medium">19:00</span> sáb). No se guarda para el día siguiente.
+            {{ horariosStore.mensajeVigenciaHoy }}
           </p>
 
           <div class="flex items-center justify-between border border-borde bg-papel px-3.5 py-2.5 text-sm">

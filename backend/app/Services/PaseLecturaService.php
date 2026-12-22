@@ -16,6 +16,15 @@ use Symfony\Component\HttpFoundation\Response;
 
 class PaseLecturaService
 {
+    public function __construct(
+        private readonly ?HorarioAtencionService $horarioAtencionService = null
+    ) {}
+
+    private function horarios(): HorarioAtencionService
+    {
+        return $this->horarioAtencionService ?? app(HorarioAtencionService::class);
+    }
+
     /**
      * Lista pases de lectura evaluando expiración perezosa y aplicando filtros opcionales.
      *
@@ -363,22 +372,43 @@ class PaseLecturaService
             ];
         }
 
-        $horaCierre = $this->resolverHoraCierre($ahora);
-        $finVigencia = $ahora->setTimeFromTimeString($horaCierre);
-        $horaCierreCorta = substr($horaCierre, 0, 5);
+        $horario = $this->horarios()->paraFecha($ahora);
+        if (! $horario->abierto) {
+            throw new HttpResponseException(response()->json([
+                'message' => "La sala de lectura está cerrada los {$horario->nombre_dia}. Este pase solo vale en días de atención y no se guarda para otro día.",
+            ], Response::HTTP_UNPROCESSABLE_ENTITY));
+        }
 
-        if ($ahora->greaterThanOrEqualTo($finVigencia)) {
+        $todoElDia = (bool) $horario->abierto_todo_el_dia;
+        $horaCierre = $horario->horaCierreEfectiva();
+        $horaApertura = $horario->horaAperturaEfectiva();
+        $finVigencia = $todoElDia
+            ? $ahora->setTime(23, 59, 59)
+            : $ahora->setTimeFromTimeString($horaCierre);
+        $inicioApertura = $todoElDia
+            ? $ahora->startOfDay()
+            : $ahora->setTimeFromTimeString($horaApertura);
+        $horaCierreCorta = substr($horaCierre, 0, 5);
+        $horaAperturaCorta = substr($horaApertura, 0, 5);
+
+        if (! $todoElDia && $ahora->lessThan($inicioApertura)) {
+            throw new HttpResponseException(response()->json([
+                'message' => "La sala de lectura abre hoy a las {$horaAperturaCorta}. Vuelve en horario de atención para emitir este pase.",
+            ], Response::HTTP_UNPROCESSABLE_ENTITY));
+        }
+
+        if (! $todoElDia && $ahora->greaterThanOrEqualTo($finVigencia)) {
             throw new HttpResponseException(response()->json([
                 'message' => "La sala de lectura ya cerró hoy ({$horaCierreCorta}). Este pase solo vale hasta el cierre del mismo día y no se guarda para mañana.",
             ], Response::HTTP_UNPROCESSABLE_ENTITY));
         }
 
         return match ($tipo) {
-            'por_hora' => (function () use ($minutosSolicitados, $ahora, $finVigencia, $horaCierreCorta): array {
+            'por_hora' => (function () use ($minutosSolicitados, $ahora, $finVigencia, $horaCierreCorta, $todoElDia): array {
                 $minutos = (int) $minutosSolicitados;
                 $minutosRestantes = max(0, (int) floor(($finVigencia->getTimestamp() - $ahora->getTimestamp()) / 60));
 
-                if ($minutosRestantes < $minutos) {
+                if (! $todoElDia && $minutosRestantes < $minutos) {
                     throw new HttpResponseException(response()->json([
                         'message' => "Solo quedan {$minutosRestantes} min antes del cierre de hoy ({$horaCierreCorta}). Elige una duración menor o un pase hasta el cierre; el tiempo no se traslada al día siguiente.",
                     ], Response::HTTP_UNPROCESSABLE_ENTITY));
@@ -401,22 +431,6 @@ class PaseLecturaService
                 'fecha_fin_vigencia' => $finVigencia,
             ],
         };
-    }
-
-    /**
-     * Determina la hora de cierre de la sala de lectura según el día de la semana.
-     */
-    private function resolverHoraCierre(CarbonImmutable $fecha): string
-    {
-        if ($fecha->isSaturday()) {
-            return (string) config('tarifas.hora_cierre_sabado', '19:00:00');
-        }
-
-        if ($fecha->isSunday()) {
-            return (string) config('tarifas.hora_cierre_domingo', '19:00:00');
-        }
-
-        return (string) config('tarifas.hora_cierre_semana', '20:30:00');
     }
 
     private function generarCodigoUnico(): string

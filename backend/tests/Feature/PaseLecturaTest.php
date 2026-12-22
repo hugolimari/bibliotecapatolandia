@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\HorarioAtencion;
 use App\Models\MovimientoCaja;
 use App\Models\PaseLectura;
 use App\Models\User;
@@ -13,6 +14,36 @@ use Tests\TestCase;
 class PaseLecturaTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->configurarHorarioHabitual();
+    }
+
+    private function configurarHorarioHabitual(): void
+    {
+        for ($dia = 1; $dia <= 5; $dia++) {
+            HorarioAtencion::where('dia_semana', $dia)->update([
+                'abierto' => true,
+                'abierto_todo_el_dia' => false,
+                'hora_apertura' => '08:30:00',
+                'hora_cierre' => '20:30:00',
+            ]);
+        }
+        HorarioAtencion::where('dia_semana', 6)->update([
+            'abierto' => true,
+            'abierto_todo_el_dia' => false,
+            'hora_apertura' => '09:30:00',
+            'hora_cierre' => '19:00:00',
+        ]);
+        HorarioAtencion::where('dia_semana', 7)->update([
+            'abierto' => false,
+            'abierto_todo_el_dia' => false,
+            'hora_apertura' => '09:30:00',
+            'hora_cierre' => '19:00:00',
+        ]);
+    }
 
     protected function tearDown(): void
     {

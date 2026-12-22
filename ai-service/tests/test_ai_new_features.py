@@ -34,6 +34,14 @@ def test_closing_status_note_reports_open_soon_and_closed() -> None:
     nota_dom = _closing_status_note(tarifas, now_override=datetime(2026, 12, 13, 11, 0, tzinfo=tz))
     assert "domingo" in nota_dom.lower()
 
+    # Horario dinámico 24h desde BD -> abierto todo el día incluso de noche
+    horarios_24h = [
+        {"dia_semana": d, "abierto": True, "abierto_todo_el_dia": True, "hora_apertura": "00:00", "hora_cierre": "23:59"}
+        for d in range(1, 8)
+    ]
+    nota_24h = _closing_status_note(tarifas, now_override=datetime(2026, 12, 21, 22, 30, tzinfo=tz), horarios=horarios_24h)
+    assert "24 h" in nota_24h.lower()
+
 
 def test_expand_keywords_incluye_conceptos_semanticos() -> None:
     _, expanded = expand_keywords_for_sql(["ahorrar", "suspenso"])

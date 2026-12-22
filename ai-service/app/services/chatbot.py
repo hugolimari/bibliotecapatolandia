@@ -549,12 +549,89 @@ def _resolve_tz() -> tzinfo | None:
         return None
 
 
-def _closing_status_note(tarifas: dict[str, str], now_override: datetime | None = None) -> str:
-    """Genera un aviso breve según la hora local real de Biblioteca Patolandia y el horario de cierre."""
+_DIAS_NOMBRES = {
+    1: "Lunes",
+    2: "Martes",
+    3: "Miércoles",
+    4: "Jueves",
+    5: "Viernes",
+    6: "Sábado",
+    7: "Domingo",
+}
+
+
+def _format_horario_dia(item: dict[str, Any]) -> str:
+    if not item.get("abierto", True):
+        return "Cerrado"
+    if item.get("abierto_todo_el_dia", False):
+        return "Abierto todo el día (24 h)"
+    return f"{str(item.get('hora_apertura', '08:30'))[:5]} – {str(item.get('hora_cierre', '20:30'))[:5]}"
+
+
+def _format_horarios_resumen(horarios: list[dict[str, Any]] | None) -> str:
+    if not horarios:
+        return "- Lunes a Viernes: 08:30 – 20:30\n- Sábados: 09:30 – 19:00"
+    ordenados = sorted(horarios, key=lambda h: int(h.get("dia_semana", 1)))
+    if all(bool(h.get("abierto", True)) and bool(h.get("abierto_todo_el_dia", False)) for h in ordenados) and len(ordenados) == 7:
+        return "- Lunes a Domingo: Abierto todo el día (24 h)"
+    lineas: list[str] = []
+    i = 0
+    while i < len(ordenados):
+        txt = _format_horario_dia(ordenados[i])
+        j = i
+        while j + 1 < len(ordenados) and _format_horario_dia(ordenados[j + 1]) == txt:
+            j += 1
+        d_ini = _DIAS_NOMBRES.get(int(ordenados[i].get("dia_semana", 1)), "")
+        d_fin = _DIAS_NOMBRES.get(int(ordenados[j].get("dia_semana", 1)), "")
+        rango = d_ini if i == j else f"{d_ini} a {d_fin}"
+        lineas.append(f"- {rango}: {txt}")
+        i = j + 1
+    return "\n".join(lineas)
+
+
+def _closing_status_note(
+    tarifas: dict[str, str],
+    now_override: datetime | None = None,
+    horarios: list[dict[str, Any]] | None = None,
+) -> str:
+    """Genera un aviso breve según la hora local real de Biblioteca Patolandia y el horario vigente."""
     tz = _resolve_tz()
     ahora = now_override or (datetime.now(tz) if tz is not None else datetime.now())
-    weekday = ahora.weekday()  # 0=lun .. 5=sab .. 6=dom
+    dia_iso = ahora.weekday() + 1  # 1=lun .. 7=dom
 
+    if horarios:
+        item = next((h for h in horarios if int(h.get("dia_semana", 0)) == dia_iso), None)
+        if item is not None:
+            if not item.get("abierto", True):
+                return f"Estado actual: hoy {_DIAS_NOMBRES.get(dia_iso, '').lower()} la sala permanece cerrada."
+            if item.get("abierto_todo_el_dia", False):
+                return "Estado actual: abierto todo el día (24 h); los pases por hora y hasta el cierre vencen a las 23:59."
+            apertura_str = str(item.get("hora_apertura", "08:30"))[:5]
+            cierre_str = str(item.get("hora_cierre", "20:30"))[:5]
+            try:
+                apertura_h, apertura_m = [int(p) for p in apertura_str.split(":")]
+                ch, cm = [int(p) for p in cierre_str.split(":")]
+            except Exception:
+                apertura_h, apertura_m, ch, cm = 8, 30, 20, 30
+            apertura_dt = ahora.replace(hour=apertura_h, minute=apertura_m, second=0, microsecond=0)
+            cierre_dt = ahora.replace(hour=ch, minute=cm, second=0, microsecond=0)
+            if ahora >= cierre_dt:
+                return (
+                    f"Estado actual: la sala ya cerró hoy ({cierre_str}). "
+                    "Los pases por hora o hasta el cierre no se emiten después del cierre porque no se guardan para mañana; "
+                    "la suscripción mensual sí puede emitirse en cualquier momento."
+                )
+            if ahora < apertura_dt:
+                return f"Estado actual: abrimos hoy a las {apertura_str} y cerramos a las {cierre_str}."
+            restantes_min = max(0, int((cierre_dt - ahora).total_seconds() // 60))
+            if restantes_min <= 90:
+                return (
+                    f"Estado actual: hoy cerramos a las {cierre_str} (quedan aprox. {restantes_min} min). "
+                    "Ten en cuenta que cualquier pase por hora o hasta el cierre termina a esa hora."
+                )
+            return f"Estado actual: abierto hoy hasta las {cierre_str} (quedan aprox. {restantes_min // 60} h {restantes_min % 60:02d} min)."
+
+    weekday = ahora.weekday()
     if weekday == 6:
         return "Estado actual: hoy domingo la sala no tiene horario regular (atendemos de lunes a viernes 08:30–20:30 y sábados 09:30–19:00)."
 
@@ -593,9 +670,18 @@ def _format_tarifas_short(tarifas: dict[str, str]) -> str:
     )
 
 
-def _format_tarifas_detailed(tarifas: dict[str, str], filters: ChatFilters) -> str:
+def _format_tarifas_detailed(
+    tarifas: dict[str, str],
+    filters: ChatFilters,
+    horarios: list[dict[str, Any]] | None = None,
+) -> str:
     cierre_semana = tarifas.get("cierre_semana", "20:30")
     cierre_sabado = tarifas.get("cierre_sabado", "19:00")
+    cierre_desc = (
+        "la hora de cierre configurada del día"
+        if horarios
+        else f"el cierre de hoy ({cierre_semana} L–V / {cierre_sabado} sáb)"
+    )
     partes: list[str] = []
 
     if filters.horas_solicitadas is not None:
@@ -609,7 +695,7 @@ def _format_tarifas_detailed(tarifas: dict[str, str], filters: ChatFilters) -> s
         if total >= _to_decimal(tarifas["por_dia"]):
             partes.append(
                 f"Consejo: el pase hasta el cierre cuesta {tarifas['por_dia']} Bs y te da acceso desde la compra "
-                f"hasta el cierre de hoy ({cierre_semana} L–V / {cierre_sabado} sáb), por lo que te conviene más si planeas quedarte varias horas."
+                f"hasta {cierre_desc}, por lo que te conviene más si planeas quedarte varias horas."
             )
     else:
         partes.append("Tarifas vigentes de la sala de lectura:")
@@ -617,11 +703,12 @@ def _format_tarifas_detailed(tarifas: dict[str, str], filters: ChatFilters) -> s
         partes.append(f"- Pase hasta el cierre: {tarifas['por_dia']} Bs (acceso desde la compra hasta el cierre del mismo día).")
         partes.append(f"- Suscripción mensual: {tarifas['mensual']} Bs (vigente durante 30 días).")
 
+    cond_cierre = f"({cierre_semana} L–V / {cierre_sabado} sáb)" if not horarios else "del mismo día"
     partes.append(
-        f"\nCondiciones de uso: los pases por hora permiten pausar el tiempo en salidas temporales y vencen a la hora de cierre de hoy ({cierre_semana} L–V / {cierre_sabado} sáb); "
+        f"\nCondiciones de uso: los pases por hora permiten pausar el tiempo en salidas temporales y vencen a la hora de cierre {cond_cierre}; "
         f"el pase hasta el cierre también termina a esa hora y no se guarda para el día siguiente. El mensual dura 30 días corridos desde su emisión."
     )
-    partes.append(f"\n{_closing_status_note(tarifas)}")
+    partes.append(f"\n{_closing_status_note(tarifas, horarios=horarios)}")
     return "\n".join(partes)
 
 
@@ -1220,6 +1307,7 @@ def answer_chat(
     tarifas_input: dict[str, Any] | None = None,
     contexto_input: dict[str, Any] | None = None,
     historial_input: list[dict[str, str]] | None = None,
+    horarios_input: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """
     Motor conversacional local (NLP + scikit-learn + SQL de solo lectura):
@@ -1269,10 +1357,9 @@ def answer_chat(
     elif intent == "horarios_ubicacion":
         deterministic_answer = (
             "Horarios y ubicación de Biblioteca Patolandia:\n"
-            "- Lunes a Viernes: 08:30 – 20:30\n"
-            "- Sábados: 09:30 – 19:00\n"
+            f"{_format_horarios_resumen(horarios_input)}\n"
             "- Dirección: Zona Sopocachi, Calle Pedro Salazar · La Paz, Bolivia\n\n"
-            f"{_closing_status_note(tarifas)}\n\n"
+            f"{_closing_status_note(tarifas, horarios=horarios_input)}\n\n"
             f"{_format_tarifas_short(tarifas)}"
         )
         sugerencias = _build_dynamic_suggestions("horarios_ubicacion", [], filters)
@@ -1315,7 +1402,7 @@ def answer_chat(
         sugerencias = _build_dynamic_suggestions("ayuda", [], filters)
 
     elif intent == "tarifas_y_pases":
-        deterministic_answer = _format_tarifas_detailed(tarifas, filters)
+        deterministic_answer = _format_tarifas_detailed(tarifas, filters, horarios=horarios_input)
         sugerencias = _build_dynamic_suggestions("tarifas_y_pases", [], filters)
 
     elif intent == "listar_categorias":

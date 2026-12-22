@@ -1,18 +1,24 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ArrowUpRight, LogOut, Menu, Sparkles, X } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/authStore'
 import { useCajaStore } from '../stores/cajaStore'
+import { useHorariosStore } from '../stores/horariosStore'
 import { rutaInicioPorRol } from '../router'
 import { useAsistente } from '../utils/asistenteState'
 import { abrirDialogo, cerrarDialogo, manejarCancelDialogo, manejarClickBackdrop } from '../utils/dialog'
 
 const authStore = useAuthStore()
 const cajaStore = useCajaStore()
+const horariosStore = useHorariosStore()
 const router = useRouter()
 const route = useRoute()
 const { abrirAsistente } = useAsistente()
+
+onMounted(() => {
+  horariosStore.cargarHorarios()
+})
 
 const menuMovilRef = ref(null)
 const menuAbierto = ref(false)
@@ -299,13 +305,13 @@ async function cerrarSesion() {
               Horarios y Ubicación
             </h2>
             <dl class="mt-4 space-y-2 text-sm text-superficie/80">
-              <div class="flex justify-between gap-4 border-b border-borde-oscuro/60 pb-2">
-                <dt class="text-superficie/60">Lunes a Viernes</dt>
-                <dd class="font-mono text-xs text-superficie">08:30 – 20:30</dd>
-              </div>
-              <div class="flex justify-between gap-4 border-b border-borde-oscuro/60 pb-2">
-                <dt class="text-superficie/60">Sábados</dt>
-                <dd class="font-mono text-xs text-superficie">09:30 – 19:00</dd>
+              <div
+                v-for="grupo in horariosStore.gruposResumen"
+                :key="grupo.etiqueta"
+                class="flex justify-between gap-4 border-b border-borde-oscuro/60 pb-2"
+              >
+                <dt class="text-superficie/60">{{ grupo.etiqueta }}</dt>
+                <dd class="font-mono text-xs text-superficie">{{ grupo.horario }}</dd>
               </div>
               <div class="pt-1 text-xs text-superficie/65">
                 Zona Sopocachi, Calle Pedro Salazar · La Paz, Bolivia
